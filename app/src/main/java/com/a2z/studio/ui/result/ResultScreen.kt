@@ -212,8 +212,10 @@ fun ResultScreen(
                     }
                 }
 
-                // Hero Savings Card for Completed / Larger / Partial
-                if (job.outputs.isNotEmpty() && job.totalInputBytes > 0L) {
+                // Hero Savings Card for Completed / Larger / Partial (skip delta ratio for extraction / checksum)
+                val showSavingsCard = job.outputs.isNotEmpty() && job.totalInputBytes > 0L &&
+                    job.toolId != ToolId.ARCHIVE_EXTRACT && job.toolId != ToolId.CHECKSUM_HASH
+                if (showSavingsCard) {
                     item {
                         AdaptiveTile(modifier = Modifier.fillMaxWidth(), cornerRadius = AdaptiveRadius.hero) {
                             Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(12.dp)) {

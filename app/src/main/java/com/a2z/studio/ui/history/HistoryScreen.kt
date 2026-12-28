@@ -164,7 +164,13 @@ fun HistoryScreen(
                             Text(job.title, style = AdaptiveType.bodyStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${job.toolId.title} \u00B7 ${job.statusMessage}", style = AdaptiveType.tabular, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (job.totalInputBytes > 0L && job.totalOutputBytes > 0L) {
+                        if (job.toolId == com.a2z.studio.model.ToolId.ARCHIVE_EXTRACT || job.toolId == com.a2z.studio.model.ToolId.CHECKSUM_HASH) {
+                            Text(
+                                text = if (job.toolId == com.a2z.studio.model.ToolId.ARCHIVE_EXTRACT) "Extracted" else "Hashed",
+                                style = AdaptiveType.labelStrong,
+                                color = c.ok
+                            )
+                        } else if (job.totalInputBytes > 0L && job.totalOutputBytes > 0L) {
                             val warn = job.status == JobStatus.OUTPUT_LARGER
                             Text(
                                 text = Formatters.deltaBadge(job.totalInputBytes, job.totalOutputBytes),

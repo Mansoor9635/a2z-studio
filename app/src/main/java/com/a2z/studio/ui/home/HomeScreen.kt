@@ -2,6 +2,7 @@ package com.a2z.studio.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -72,7 +74,9 @@ fun HomeScreen(
     val finished = recentJobs.filter {
         it.status == JobStatus.COMPLETED || it.status == JobStatus.PARTIAL_FAILURE || it.status == JobStatus.OUTPUT_LARGER
     }
-    val totalSaved = finished.sumOf { (it.totalInputBytes - it.totalOutputBytes).coerceAtLeast(0L) }
+    val totalSaved = finished
+        .filter { it.toolId != ToolId.ARCHIVE_EXTRACT && it.toolId != ToolId.CHECKSUM_HASH && it.toolId != ToolId.ARCHIVE_CREATE }
+        .sumOf { (it.totalInputBytes - it.totalOutputBytes).coerceAtLeast(0L) }
     val pins = pinnedTools.ifEmpty {
         listOf(ToolId.VIDEO_COMPRESS, ToolId.IMAGE_CONVERT, ToolId.PDF_MERGE, ToolId.VIDEO_EXTRACT_AUDIO, ToolId.ARCHIVE_CREATE)
     }
@@ -201,7 +205,10 @@ fun HomeScreen(
                         Icon(AdaptiveIcons.Plus, null, tint = c.accentInk, modifier = Modifier.size(22.dp))
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     HeroQuickPill("Gallery", c.accentInk, onPickGallery)
                     HeroQuickPill("Documents", c.accentInk, onPickFiles)
                     HeroQuickPill("Batch", c.accentInk, onPickFiles)
@@ -375,6 +382,8 @@ fun HomeScreen(
                                 }
                                 val badgeLabel = when {
                                     job.status == JobStatus.PARTIAL_FAILURE -> "${job.outputs.size} ok"
+                                    job.toolId == ToolId.ARCHIVE_EXTRACT -> "Extracted"
+                                    job.toolId == ToolId.CHECKSUM_HASH -> "Hashed"
                                     job.totalInputBytes > 0L && job.totalOutputBytes > 0L -> Formatters.deltaBadge(job.totalInputBytes, job.totalOutputBytes)
                                     else -> "Done"
                                 }
