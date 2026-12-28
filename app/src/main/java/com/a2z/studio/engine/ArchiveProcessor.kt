@@ -1,0 +1,262 @@
+package com.a2z.studio.engine
+
+import android.content.Context
+import android.net.Uri
+import com.a2z.studio.model.FileCategory
+import com.a2z.studio.model.InputFileInfo
+import com.a2z.studio.model.OutputFormat
+import com.a2z.studio.model.OutputItem
+import com.a2z.studio.model.TaskConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.apache.commons.compress.archivers.sevenz.SevenZFile
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
+import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorOutputStream
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import kotlin.coroutines.coroutineContext
+
+object ArchiveProcessor {
+    private const val MAX_EXTRACTED_BYTES = 2L * 1024L * 1024L * 1024L // 2 GB zip-bomb guard
+
+    suspend fun createArchive(
+        context: Context,
+        files: List<InputFileInfo>,
+        config: TaskConfig,
+        onProgress: (Float, String) -> Unit
+    ): OutputItem = withContext(Dispatchers.IO) {
+        val fmt = config.outputFormat
+        val staged = SafeFileStore.newTempFile(context, "arc", fmt.ext)
+        val totalBytes = files.sumOf { it.sizeBytes.coerceAtLeast(1L) }.coerceAtLeast(1L)
+        var written = 0L
+        val buf = ByteArray(128 * 1024)
+
+        when (fmt) {
+            OutputFormat.TAR_GZ, OutputFormat.TAR_XZ -> {
+                val baseOut = BufferedOutputStream(FileOutputStream(staged))
+                val compOut = if (fmt == OutputFormat.TAR_XZ) XZCompressorOutputStream(baseOut)
+                else GzipCompressorOutputStream(baseOut)
+                TarArchiveOutputStream(compOut).use { tos ->
+                    tos.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
+                    files.forEach { info ->
+                        coroutineContext.ensureActive()
+                        val entry = TarArchiveEntry(SafeFileStore.sanitizeFilename(info.displayName))
+                        entry.size = info.sizeBytes.coerceAtLeast(0L)
+                        tos.putArchiveEntry(entry)
+                        context.contentResolver.openInputStream(Uri.parse(info.uriString))?.use { inp ->
+                            while (true) {
+                                val n = inp.read(buf)
+                                if (n <= 0) break
+                                tos.write(buf, 0, n)
+                                written += n
+                                onProgress((written.toFloat() / totalBytes).coerceIn(0f, 0.96f), "Packing ${info.displayName}")
+                            }
+                        }
+                        tos.closeArchiveEntry()
+                    }
+                    tos.finish()
+                }
+            }
+            else -> {
+                ZipOutputStream(BufferedOutputStream(FileOutputStream(staged))).use { zos ->
+                    val usedNames = mutableSetOf<String>()
+                    files.forEach { info ->
+                        coroutineContext.ensureActive()
+                        var entryName = SafeFileStore.sanitizeFilename(info.displayName)
+                        var idx = 1
+                        while (!usedNames.add(entryName)) {
+                            entryName = "${Formatters.baseNameWithoutExt(info.displayName)}_$idx.${Formatters.extensionOf(info.displayName)}"
+                            idx++
+                        }
+                        zos.putNextEntry(ZipEntry(entryName))
+                        context.contentResolver.openInputStream(Uri.parse(info.uriString))?.use { inp ->
+                            while (true) {
+                                val n = inp.read(buf)
+                                if (n <= 0) break
+                                zos.write(buf, 0, n)
+                                written += n
+                                onProgress((written.toFloat() / totalBytes).coerceIn(0f, 0.96f), "Zipping ${info.displayName}")
+                            }
+                        }
+                        zos.closeEntry()
+                    }
+                }
+            }
+        }
+
+        val prefix = config.advanced.renamePrefix.trim().ifBlank {
+            if (files.size == 1) Formatters.baseNameWithoutExt(files.first().displayName) else "A2Z_Archive"
+        }
+        val (saved, uri) = SafeFileStore.promoteToPersistentOutput(context, staged, "$prefix.${fmt.ext}", fmt.mime, FileCategory.ARCHIVE)
+        OutputItem(saved.absolutePath, uri.toString(), saved.name, fmt.mime, saved.length(), totalBytes, extraSummary = "${files.size} file(s) · ${fmt.label}")
+    }
+
+    suspend fun extractArchive(
+        context: Context,
+        input: InputFileInfo,
+        password: String?,
+        onProgress: (Float, String) -> Unit
+    ): List<OutputItem> = withContext(Dispatchers.IO) {
+        val extDir = File(SafeFileStore.stagingDir(context), "ext_${System.nanoTime()}").apply { mkdirs() }
+        val outputs = mutableListOf<OutputItem>()
+        val buf = ByteArray(128 * 1024)
+        var totalExtracted = 0L
+
+        fun copyBounded(readFn: (ByteArray) -> Int, dest: File) {
+            dest.parentFile?.mkdirs()
+            FileOutputStream(dest).use { out ->
+                while (true) {
+                    val n = readFn(buf)
+                    if (n <= 0) break
+                    totalExtracted += n
+                    if (totalExtracted > MAX_EXTRACTED_BYTES) {
+                        throw IllegalStateException("Archive exceeded the 2 GB safety extraction cap.")
+                    }
+                    out.write(buf, 0, n)
+                }
+            }
+        }
+
+        try {
+            val uri = Uri.parse(input.uriString)
+            onProgress(0.15f, "Inspecting ${input.displayName}")
+            when (input.detectedExt.lowercase()) {
+                "zip" -> {
+                    context.contentResolver.openInputStream(uri)?.use { raw ->
+                        ZipInputStream(BufferedInputStream(raw)).use { zis ->
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val entry = zis.nextEntry ?: break
+                                if (entry.isDirectory) continue
+                                val safe = SafeFileStore.safeZipEntryFile(extDir, entry.name)
+                                onProgress(0.45f, "Extracting ${safe.name}")
+                                copyBounded({ zis.read(it) }, safe)
+                                zis.closeEntry()
+                            }
+                        }
+                    } ?: throw CorruptFileException("Could not read archive.")
+                }
+                "7z" -> {
+                    val tmp = SafeFileStore.copyUriToTemp(context, uri, "7z")
+                    try {
+                        val builder = SevenZFile.builder().setFile(tmp)
+                        if (!password.isNullOrEmpty()) builder.setPassword(password)
+                        builder.get().use { sz ->
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val entry = sz.nextEntry ?: break
+                                if (entry.isDirectory) continue
+                                val safe = SafeFileStore.safeZipEntryFile(extDir, entry.name)
+                                onProgress(0.45f, "Extracting ${safe.name}")
+                                copyBounded({ sz.read(it) }, safe)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        if (e.message?.contains("password", true) == true) {
+                            throw PasswordRequiredException("This 7z archive is encrypted.")
+                        }
+                        throw e
+                    } finally {
+                        runCatching { tmp.delete() }
+                    }
+                }
+                "tar", "gz", "tgz", "bz2", "xz", "tar.gz", "tar.bz2", "tar.xz" -> {
+                    context.contentResolver.openInputStream(uri)?.use { raw ->
+                        val buffered = BufferedInputStream(raw)
+                        val inner = when (input.detectedExt.lowercase()) {
+                            "gz", "tgz", "tar.gz" -> GzipCompressorInputStream(buffered)
+                            "bz2", "tar.bz2" -> BZip2CompressorInputStream(buffered)
+                            "xz", "tar.xz" -> XZCompressorInputStream(buffered)
+                            else -> buffered
+                        }
+                        if (input.displayName.lowercase().contains(".tar") || input.detectedExt in setOf("tar", "tgz")) {
+                            TarArchiveInputStream(inner).use { tis ->
+                                while (true) {
+                                    coroutineContext.ensureActive()
+                                    val entry = tis.nextEntry ?: break
+                                    if (entry.isDirectory) continue
+                                    val safe = SafeFileStore.safeZipEntryFile(extDir, entry.name)
+                                    onProgress(0.45f, "Extracting ${safe.name}")
+                                    copyBounded({ tis.read(it) }, safe)
+                                }
+                            }
+                        } else {
+                            val singleName = Formatters.baseNameWithoutExt(input.displayName).ifBlank { "extracted_file" }
+                            val safe = SafeFileStore.safeZipEntryFile(extDir, singleName)
+                            copyBounded({ inner.read(it) }, safe)
+                        }
+                    }
+                }
+                else -> throw UnsupportedFileException("Archive format .${input.detectedExt} is not supported for extraction.")
+            }
+
+            val extractedFiles = extDir.walkTopDown().filter { it.isFile }.toList()
+            if (extractedFiles.isEmpty()) throw CorruptFileException("Archive contained no extractable files.")
+            extractedFiles.forEachIndexed { idx, file ->
+                onProgress(0.75f + (idx.toFloat() / extractedFiles.size) * 0.2f, "Saving ${file.name}")
+                val (saved, shareUri) = SafeFileStore.promoteToPersistentOutput(
+                    context, file, file.name, "application/octet-stream", FileCategory.ARCHIVE
+                )
+                outputs += OutputItem(saved.absolutePath, shareUri.toString(), saved.name, "application/octet-stream", saved.length(), input.sizeBytes / extractedFiles.size.coerceAtLeast(1), input.uriString, extraSummary = "Extracted safely")
+            }
+        } finally {
+            runCatching { extDir.deleteRecursively() }
+        }
+        outputs
+    }
+
+    suspend fun computeChecksum(
+        context: Context,
+        input: InputFileInfo,
+        config: TaskConfig,
+        onProgress: (Float, String) -> Unit
+    ): OutputItem = withContext(Dispatchers.IO) {
+        val algo = config.advanced.hashAlgorithm.ifBlank { "SHA-256" }
+        val md = MessageDigest.getInstance(algo)
+        val buf = ByteArray(128 * 1024)
+        var read = 0L
+        val total = input.sizeBytes.coerceAtLeast(1L)
+
+        context.contentResolver.openInputStream(Uri.parse(input.uriString))?.use { inp ->
+            while (true) {
+                coroutineContext.ensureActive()
+                val n = inp.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+                read += n
+                onProgress((read.toFloat() / total).coerceIn(0f, 0.98f), "Hashing with $algo")
+            }
+        } ?: throw CorruptFileException("Cannot open file to compute checksum.")
+
+        val hex = md.digest().joinToString("") { "%02x".format(it) }
+        val report = buildString {
+            appendLine("File: ${input.displayName}")
+            appendLine("Detected: ${input.magicDescription} (.${input.detectedExt})")
+            appendLine("Size: ${Formatters.bytes(input.sizeBytes)} (${input.sizeBytes} bytes)")
+            appendLine("Algorithm: $algo")
+            appendLine("Digest: $hex")
+            if (input.width > 0 && input.height > 0) appendLine("Dimensions: ${input.width} x ${input.height}")
+            if (input.durationMs > 0) appendLine("Duration: ${Formatters.duration(input.durationMs)}")
+            if (input.pageCount > 0) appendLine("PDF Pages: ${input.pageCount}")
+        }
+        val staged = SafeFileStore.newTempFile(context, "hash", "txt")
+        staged.writeText(report, Charsets.UTF_8)
+        val (saved, uri) = SafeFileStore.promoteToPersistentOutput(
+            context, staged, "${Formatters.baseNameWithoutExt(input.displayName)}_${algo.lowercase()}.txt", "text/plain", FileCategory.ARCHIVE
+        )
+        OutputItem(saved.absolutePath, uri.toString(), saved.name, "text/plain", saved.length(), input.sizeBytes, input.uriString, extraSummary = "$algo: $hex")
+    }
+}

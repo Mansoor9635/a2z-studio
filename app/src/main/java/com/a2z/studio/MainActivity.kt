@@ -1,0 +1,397 @@
+package com.a2z.studio
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.a2z.studio.data.UserPrefs
+import com.a2z.studio.designsystem.A2ZStudioTheme
+import com.a2z.studio.designsystem.AdaptiveMotion
+import com.a2z.studio.engine.FileInspector
+import com.a2z.studio.engine.Formatters
+import com.a2z.studio.engine.SafeFileStore
+import com.a2z.studio.engine.SizeEstimator
+import com.a2z.studio.model.AdvancedOptions
+import com.a2z.studio.model.InputFileInfo
+import com.a2z.studio.model.OutputFormat
+import com.a2z.studio.model.SmartPreset
+import com.a2z.studio.model.TaskConfig
+import com.a2z.studio.model.ToolId
+import com.a2z.studio.ui.components.DockTab
+import com.a2z.studio.ui.components.FrostedGlassDock
+import com.a2z.studio.ui.history.HistoryScreen
+import com.a2z.studio.ui.home.HomeScreen
+import com.a2z.studio.ui.queue.QueueScreen
+import com.a2z.studio.ui.result.ResultScreen
+import com.a2z.studio.ui.settings.SettingsScreen
+import com.a2z.studio.ui.task.TaskScreen
+import com.a2z.studio.ui.tools.AllToolsScreen
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    private val pendingUris = mutableStateOf<List<Uri>>(emptyList())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        extractSharedUris(intent)?.takeIf { it.isNotEmpty() }?.let { pendingUris.value = it }
+
+        val container = (application as A2ZApp).container
+        setContent {
+            val prefs by container.prefs.prefs.collectAsState(initial = UserPrefs())
+            LaunchedEffect(prefs.maxParallelJobs) {
+                container.concurrency.setUserParallelCap(prefs.maxParallelJobs)
+            }
+
+            A2ZStudioTheme(
+                themeMode = prefs.themeMode,
+                dynamicColor = prefs.dynamicColor,
+                reducedMotionOverride = prefs.reducedMotionOverride,
+                hapticsEnabled = prefs.hapticsEnabled
+            ) {
+                A2ZRoot(
+                    container = container,
+                    prefs = prefs,
+                    incomingUris = pendingUris.value,
+                    onConsumeIncomingUris = { pendingUris.value = emptyList() }
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractSharedUris(intent)?.takeIf { it.isNotEmpty() }?.let { pendingUris.value = it }
+    }
+
+    private fun extractSharedUris(intent: Intent?): List<Uri>? {
+        intent ?: return null
+        return when (intent.action) {
+            Intent.ACTION_SEND -> {
+                val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                uri?.let { listOf(it) }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                }
+                list?.filterNotNull()
+            }
+            Intent.ACTION_VIEW -> intent.data?.let { listOf(it) }
+            else -> null
+        }
+    }
+}
+
+@Composable
+private fun A2ZRoot(
+    container: AppContainer,
+    prefs: UserPrefs,
+    incomingUris: List<Uri>,
+    onConsumeIncomingUris: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val navController = rememberNavController()
+    val scope = rememberCoroutineScope()
+
+    val jobs by container.jobs.jobs.collectAsState(initial = emptyList())
+    val savedPresets by container.jobs.savedPresets.collectAsState(initial = emptyList())
+    val deviceStatus by container.concurrency.status.collectAsState()
+
+    var selectedFiles by remember { mutableStateOf<List<InputFileInfo>>(emptyList()) }
+    var isInspecting by remember { mutableStateOf(false) }
+    var stagedTool by remember { mutableStateOf<ToolId?>(null) }
+    var stagedPreset by remember { mutableStateOf<SmartPreset?>(null) }
+    var stagedFormat by remember { mutableStateOf<OutputFormat?>(null) }
+    var stagedAdvanced by remember { mutableStateOf<AdvancedOptions?>(null) }
+    var currentTaskJobId by remember { mutableStateOf<String?>(null) }
+    var notifPrompted by remember { mutableStateOf(false) }
+
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    fun inspectAndOpenTask(uris: List<Uri>, append: Boolean = false, toolOverride: ToolId? = stagedTool) {
+        if (uris.isEmpty()) return
+        isInspecting = true
+        stagedTool = toolOverride
+        currentTaskJobId = null
+        if (navController.currentDestination?.route != "task") {
+            navController.navigate("task") { launchSingleTop = true }
+        }
+        scope.launch {
+            uris.forEach { uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            val info = uris.map { FileInspector.inspect(context, it) }
+            selectedFiles = if (append) (selectedFiles + info).distinctBy { it.uriString } else info
+            isInspecting = false
+        }
+    }
+
+    LaunchedEffect(incomingUris) {
+        if (incomingUris.isNotEmpty()) {
+            onConsumeIncomingUris()
+            stagedTool = null
+            stagedPreset = null
+            stagedFormat = null
+            stagedAdvanced = null
+            inspectAndOpenTask(incomingUris, append = false, toolOverride = null)
+        }
+    }
+
+    val openDocsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            val append = navController.currentDestination?.route == "task" && selectedFiles.isNotEmpty()
+            inspectAndOpenTask(uris, append = append)
+        }
+    }
+
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        if (uris.isNotEmpty()) {
+            val append = navController.currentDestination?.route == "task" && selectedFiles.isNotEmpty()
+            inspectAndOpenTask(uris, append = append)
+        }
+    }
+
+    val backStack by navController.currentBackStackEntryAsState()
+    val currentRoute = backStack?.destination?.route ?: DockTab.HOME.route
+    val showDock = currentRoute in DockTab.entries.map { it.route }
+    val activeQueueCount = jobs.count { it.status == com.a2z.studio.model.JobStatus.RUNNING || it.status == com.a2z.studio.model.JobStatus.QUEUED }
+    val reducedMotion = com.a2z.studio.designsystem.AdaptiveTheme.reducedMotion
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        NavHost(
+            navController = navController,
+            startDestination = DockTab.HOME.route,
+            enterTransition = { fadeIn(AdaptiveMotion.adaptiveTween(reducedMotion, 180)) + slideInHorizontally { if (reducedMotion) 0 else it / 16 } },
+            exitTransition = { fadeOut(AdaptiveMotion.adaptiveTween(reducedMotion, 160)) },
+            popEnterTransition = { fadeIn(AdaptiveMotion.adaptiveTween(reducedMotion, 180)) },
+            popExitTransition = { fadeOut(AdaptiveMotion.adaptiveTween(reducedMotion, 160)) + slideOutHorizontally { if (reducedMotion) 0 else it / 16 } }
+        ) {
+            composable(DockTab.HOME.route) {
+                HomeScreen(
+                    pinnedTools = prefs.pinnedTools,
+                    recentJobs = jobs,
+                    onPickFiles = {
+                        stagedTool = null; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
+                        openDocsLauncher.launch(arrayOf("*/*"))
+                    },
+                    onPickGallery = {
+                        stagedTool = null; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
+                        galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                    },
+                    onOpenSearchTools = { navController.navigate(DockTab.TOOLS.route) { launchSingleTop = true } },
+                    onOpenTool = { tool ->
+                        stagedTool = tool; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
+                        selectedFiles = emptyList()
+                        currentTaskJobId = null
+                        navController.navigate("task")
+                    },
+                    onOpenResult = { id -> navController.navigate("result/$id") },
+                    onOpenSettings = { navController.navigate("settings") },
+                    onEditPins = { navController.navigate(DockTab.TOOLS.route) { launchSingleTop = true } }
+                )
+            }
+
+            composable(DockTab.TOOLS.route) {
+                AllToolsScreen(
+                    pinnedTools = prefs.pinnedTools,
+                    savedPresets = savedPresets,
+                    onSelectTool = { tool ->
+                        stagedTool = tool; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
+                        selectedFiles = emptyList()
+                        currentTaskJobId = null
+                        navController.navigate("task")
+                    },
+                    onApplySavedPreset = { sp ->
+                        stagedTool = sp.toolId
+                        stagedPreset = sp.preset
+                        stagedFormat = sp.outputFormat
+                        stagedAdvanced = sp.advanced
+                        selectedFiles = emptyList()
+                        currentTaskJobId = null
+                        navController.navigate("task")
+                    },
+                    onDeletePreset = { id -> scope.launch { container.jobs.deletePreset(id) } },
+                    onTogglePin = { tool -> scope.launch { container.prefs.togglePin(tool) } }
+                )
+            }
+
+            composable("task") {
+                val activeJob = currentTaskJobId?.let { id -> jobs.firstOrNull { it.id == id } }
+                val remembered by (stagedTool ?: selectedFiles.firstOrNull()?.let {
+                    com.a2z.studio.engine.ToolCatalog.defaultToolFor(it.category, it.detectedExt, selectedFiles.size)
+                })?.let { tool ->
+                    container.prefs.observeLastChoice(tool)
+                }?.collectAsState(initial = null to null) ?: remember { mutableStateOf(null to null) }
+
+                TaskScreen(
+                    files = selectedFiles,
+                    isInspecting = isInspecting,
+                    initialTool = stagedTool,
+                    initialPreset = stagedPreset ?: remembered.first,
+                    initialFormat = stagedFormat ?: remembered.second,
+                    initialAdvanced = stagedAdvanced,
+                    activeJob = activeJob,
+                    stripExifDefault = prefs.stripExifDefault,
+                    onAddMoreFiles = { openDocsLauncher.launch(arrayOf("*/*")) },
+                    onRemoveFile = { uri -> selectedFiles = selectedFiles.filterNot { it.uriString == uri } },
+                    onStartTask = { config: TaskConfig, password: String? ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifPrompted) {
+                            notifPrompted = true
+                            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        val est = SizeEstimator.estimate(context, selectedFiles, config)
+                        scope.launch {
+                            val id = container.jobs.enqueue(
+                                uris = selectedFiles.map { it.uriString },
+                                names = selectedFiles.map { it.displayName },
+                                totalInputBytes = selectedFiles.sumOf { it.sizeBytes },
+                                config = config,
+                                password = password,
+                                engineLabel = est.engineBadge,
+                                etaSeconds = est.estimatedSeconds
+                            )
+                            currentTaskJobId = id
+                        }
+                    },
+                    onSavePreset = { name, config ->
+                        scope.launch {
+                            container.jobs.savePreset(name, config)
+                            Toast.makeText(context, "Saved preset", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onClearCache = {
+                        val freed = SafeFileStore.clearStaging(context)
+                        Toast.makeText(context, "Cleared ${Formatters.bytes(freed)}", Toast.LENGTH_SHORT).show()
+                    },
+                    onOpenResult = { id ->
+                        currentTaskJobId = null
+                        navController.navigate("result/$id") {
+                            popUpTo("task") { inclusive = true }
+                        }
+                    },
+                    onOpenQueue = {
+                        navController.navigate(DockTab.QUEUE.route) { launchSingleTop = true }
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(DockTab.QUEUE.route) {
+                QueueScreen(
+                    jobs = jobs,
+                    deviceStatus = deviceStatus,
+                    onCancel = { id -> container.jobs.cancel(id) },
+                    onRetry = { id -> container.jobs.retry(id) },
+                    onOpenResult = { id -> navController.navigate("result/$id") },
+                    onPickFiles = { openDocsLauncher.launch(arrayOf("*/*")) },
+                    onClearCompleted = { scope.launch { container.jobs.clearFinished() } }
+                )
+            }
+
+            composable(
+                route = "result/{jobId}",
+                arguments = listOf(navArgument("jobId") { type = NavType.StringType })
+            ) { entry ->
+                val jobId = entry.arguments?.getString("jobId").orEmpty()
+                val job = jobs.firstOrNull { it.id == jobId }
+                ResultScreen(
+                    job = job,
+                    onBack = { navController.popBackStack() },
+                    onRetry = { id, pwd -> container.jobs.retry(id, pwd) },
+                    onRetryFailed = { id ->
+                        scope.launch {
+                            container.jobs.retryFailedItems(id)?.let {
+                                navController.navigate(DockTab.QUEUE.route) { launchSingleTop = true }
+                            }
+                        }
+                    },
+                    onDiscardOutput = { id -> scope.launch { container.jobs.discardOutput(id) } },
+                    onChainOutput = { item ->
+                        stagedTool = null; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
+                        inspectAndOpenTask(listOf(Uri.parse(item.contentUri)), append = false, toolOverride = null)
+                    },
+                    onUpdateOutputs = { id, updated -> scope.launch { container.jobs.updateOutputs(id, updated) } }
+                )
+            }
+
+            composable(DockTab.HISTORY.route) {
+                HistoryScreen(
+                    jobs = jobs,
+                    onOpenResult = { id -> navController.navigate("result/$id") },
+                    onDeleteJob = { id -> scope.launch { container.jobs.deleteHistory(id) } },
+                    onClearAll = { scope.launch { container.jobs.clearFinished() } },
+                    onPickFiles = { openDocsLauncher.launch(arrayOf("*/*")) }
+                )
+            }
+
+            composable("settings") {
+                SettingsScreen(
+                    prefs = prefs,
+                    deviceStatus = deviceStatus,
+                    onThemeChange = { m -> scope.launch { container.prefs.setThemeMode(m) } },
+                    onDynamicColorChange = { v -> scope.launch { container.prefs.setDynamicColor(v) } },
+                    onStripExifChange = { v -> scope.launch { container.prefs.setStripExif(v) } },
+                    onMaxParallelChange = { v -> scope.launch { container.prefs.setMaxParallel(v) } },
+                    onHapticsChange = { v -> scope.launch { container.prefs.setHaptics(v) } },
+                    onReducedMotionChange = { v -> scope.launch { container.prefs.setReducedMotion(v) } },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
+
+        if (showDock) {
+            FrostedGlassDock(
+                activeRoute = currentRoute,
+                activeQueueCount = activeQueueCount,
+                onSelect = { tab ->
+                    navController.navigate(tab.route) {
+                        popUpTo(DockTab.HOME.route) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+    }
+}

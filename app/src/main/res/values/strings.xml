@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">A2Z Studio</string>
+    <string name="intent_open_in_a2z">Convert with A2Z Studio</string>
+    <string name="intent_batch_in_a2z">Batch in A2Z Studio</string>
+    <string name="notif_channel_jobs">File processing</string>
+    <string name="notif_channel_jobs_desc">Progress and completion updates for on-device conversions</string>
+    <string name="notif_channel_done">Completed jobs</string>
+    <string name="notif_channel_done_desc">Alerts when a conversion finishes or needs attention</string>
+    <string name="action_cancel">Cancel</string>
+</resources>

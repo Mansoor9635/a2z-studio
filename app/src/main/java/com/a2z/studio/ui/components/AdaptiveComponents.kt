@@ -1,0 +1,670 @@
+package com.a2z.studio.ui.components
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.a2z.studio.designsystem.AdaptiveIcons
+import com.a2z.studio.designsystem.AdaptiveMotion
+import com.a2z.studio.designsystem.AdaptiveRadius
+import com.a2z.studio.designsystem.AdaptiveSpace
+import com.a2z.studio.designsystem.AdaptiveTheme
+import com.a2z.studio.designsystem.AdaptiveType
+import com.a2z.studio.designsystem.categoryPalette
+import com.a2z.studio.model.FileCategory
+import com.a2z.studio.model.ToolId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.roundToInt
+
+fun categoryIcon(cat: FileCategory): ImageVector = when (cat) {
+    FileCategory.IMAGE -> AdaptiveIcons.Image
+    FileCategory.VIDEO -> AdaptiveIcons.Video
+    FileCategory.AUDIO -> AdaptiveIcons.Audio
+    FileCategory.DOCUMENT -> AdaptiveIcons.Document
+    FileCategory.ARCHIVE -> AdaptiveIcons.Archive
+}
+
+fun toolIcon(id: ToolId): ImageVector = when (id) {
+    ToolId.IMAGE_COMPRESS, ToolId.IMAGE_CONVERT -> AdaptiveIcons.Image
+    ToolId.IMAGE_RESIZE -> AdaptiveIcons.Crop
+    ToolId.IMAGE_TRANSFORM -> AdaptiveIcons.Rotate
+    ToolId.IMAGES_TO_PDF -> AdaptiveIcons.Document
+    ToolId.VIDEO_COMPRESS, ToolId.VIDEO_CONVERT -> AdaptiveIcons.Video
+    ToolId.VIDEO_TRIM -> AdaptiveIcons.Scissors
+    ToolId.VIDEO_EXTRACT_AUDIO -> AdaptiveIcons.Audio
+    ToolId.VIDEO_TO_GIF -> AdaptiveIcons.Video
+    ToolId.VIDEO_FRAME_GRAB -> AdaptiveIcons.Image
+    ToolId.AUDIO_COMPRESS, ToolId.AUDIO_CONVERT -> AdaptiveIcons.Audio
+    ToolId.AUDIO_TRIM -> AdaptiveIcons.Scissors
+    ToolId.PDF_COMPRESS -> AdaptiveIcons.Document
+    ToolId.PDF_MERGE -> AdaptiveIcons.Merge
+    ToolId.PDF_SPLIT -> AdaptiveIcons.Split
+    ToolId.PDF_ROTATE -> AdaptiveIcons.Rotate
+    ToolId.PDF_TO_IMAGES -> AdaptiveIcons.Image
+    ToolId.PDF_SECURITY -> AdaptiveIcons.Lock
+    ToolId.TEXT_UTILITY -> AdaptiveIcons.Edit
+    ToolId.ARCHIVE_CREATE, ToolId.ARCHIVE_EXTRACT -> AdaptiveIcons.Archive
+    ToolId.CHECKSUM_HASH -> AdaptiveIcons.Hash
+}
+
+@Composable
+fun AdaptiveTile(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = AdaptiveRadius.tile,
+    backgroundColor: Color = AdaptiveTheme.colors.surface,
+    borderColor: Color = AdaptiveTheme.colors.hairline,
+    onClick: (() -> Unit)? = null,
+    contentDesc: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    val clickMod = if (onClick != null) {
+        val haptics = LocalHapticFeedback.current
+        val hapticsOn = AdaptiveTheme.hapticsEnabled
+        Modifier
+            .clickable {
+                if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+    } else Modifier
+    val semMod = if (contentDesc != null) Modifier.semantics { contentDescription = contentDesc } else Modifier
+    Surface(
+        modifier = modifier
+            .clip(shape)
+            .then(semMod)
+            .then(clickMod),
+        shape = shape,
+        color = backgroundColor,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (AdaptiveTheme.colors.isDark) 0.dp else 1.dp
+    ) {
+        Column(content = content)
+    }
+}
+
+@Composable
+fun CategoryIconBadge(
+    category: FileCategory,
+    icon: ImageVector = categoryIcon(category),
+    size: Dp = 40.dp,
+    iconSize: Dp = 20.dp,
+    cornerRadius: Dp = 13.dp
+) {
+    val pal = AdaptiveTheme.colors.categoryPalette(category)
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(pal.container),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = pal.ink,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+enum class DockTab(val route: String, val label: String, val icon: ImageVector) {
+    HOME("home", "Home", AdaptiveIcons.Home),
+    TOOLS("tools", "Tools", AdaptiveIcons.Grid),
+    QUEUE("queue", "Queue", AdaptiveIcons.Queue),
+    HISTORY("history", "History", AdaptiveIcons.History)
+}
+
+/**
+ * Floating frosted/liquid glass action dock.
+ * Glass styling is strictly reserved for this dock and bottom action bars/sheets.
+ */
+@Composable
+fun FrostedGlassDock(
+    activeRoute: String,
+    activeQueueCount: Int,
+    onSelect: (DockTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = AdaptiveTheme.colors
+    val haptics = LocalHapticFeedback.current
+    val hapticsOn = AdaptiveTheme.hapticsEnabled
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = AdaptiveSpace.lg, vertical = AdaptiveSpace.md)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                .background(c.glass)
+                .border(1.dp, c.glassRim, RoundedCornerShape(AdaptiveRadius.pill))
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DockTab.entries.forEach { tab ->
+                val selected = activeRoute == tab.route
+                val tint by animateColorAsState(
+                    targetValue = if (selected) c.accent else c.ink2,
+                    animationSpec = AdaptiveMotion.adaptiveTween(AdaptiveTheme.reducedMotion, AdaptiveMotion.FAST_MS),
+                    label = "dockTint"
+                )
+                val pillBg by animateColorAsState(
+                    targetValue = if (selected) c.accentSoft else Color.Transparent,
+                    animationSpec = AdaptiveMotion.adaptiveTween(AdaptiveTheme.reducedMotion, AdaptiveMotion.FAST_MS),
+                    label = "dockBg"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .sizeIn(minHeight = AdaptiveSpace.minTouch)
+                        .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                        .background(pillBg)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(tab)
+                        }
+                        .semantics {
+                            role = Role.Tab
+                            contentDescription = if (tab == DockTab.QUEUE && activeQueueCount > 0) {
+                                "${tab.label}, $activeQueueCount active"
+                            } else tab.label
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            if (tab == DockTab.QUEUE && activeQueueCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 8.dp, y = (-5).dp)
+                                        .sizeIn(minWidth = 16.dp, minHeight = 16.dp)
+                                        .clip(CircleShape)
+                                        .background(c.accent)
+                                        .padding(horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (activeQueueCount > 9) "9+" else activeQueueCount.toString(),
+                                        style = AdaptiveType.tabular.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                        color = c.accentInk
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = tab.label,
+                            style = AdaptiveType.label,
+                            color = tint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FrostedBottomActionSheet(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val c = AdaptiveTheme.colors
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = AdaptiveSpace.lg, vertical = AdaptiveSpace.md)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp))
+                .background(c.glass)
+                .border(1.dp, c.glassRim, RoundedCornerShape(26.dp))
+                .padding(8.dp)
+        ) {
+            content()
+        }
+    }
+}
+
+enum class MorphCtaState { IDLE, RUNNING, DONE, ERROR }
+
+/**
+ * Signature Adaptive Depth shape-morphing CTA:
+ * Full capsule button -> rounded progress container -> result pill.
+ */
+@Composable
+fun MorphingActionButton(
+    state: MorphCtaState,
+    idleText: String,
+    runningText: String,
+    doneText: String,
+    progress: Float,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = AdaptiveTheme.colors
+    val reduced = AdaptiveTheme.reducedMotion
+    val haptics = LocalHapticFeedback.current
+    val hapticsOn = AdaptiveTheme.hapticsEnabled
+
+    val corner by animateDpAsState(
+        targetValue = if (state == MorphCtaState.RUNNING) 18.dp else 999.dp,
+        animationSpec = AdaptiveMotion.adaptiveSpring(reduced),
+        label = "morphCorner"
+    )
+    val bg by animateColorAsState(
+        targetValue = when (state) {
+            MorphCtaState.IDLE -> if (enabled) c.accent else c.surface3
+            MorphCtaState.RUNNING -> c.surface2
+            MorphCtaState.DONE -> c.ok
+            MorphCtaState.ERROR -> c.err
+        },
+        animationSpec = AdaptiveMotion.adaptiveTween(reduced, AdaptiveMotion.MORPH_MS),
+        label = "morphBg"
+    )
+    val fg by animateColorAsState(
+        targetValue = when (state) {
+            MorphCtaState.IDLE -> if (enabled) c.accentInk else c.ink3
+            MorphCtaState.RUNNING -> c.ink
+            MorphCtaState.DONE -> if (c.isDark) Color(0xFF052016) else Color.White
+            MorphCtaState.ERROR -> Color.White
+        },
+        animationSpec = AdaptiveMotion.adaptiveTween(reduced, AdaptiveMotion.MORPH_MS),
+        label = "morphFg"
+    )
+    val animProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = AdaptiveMotion.adaptiveTween(reduced, 180),
+        label = "morphProgress"
+    )
+
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(shape)
+            .background(bg)
+            .border(
+                width = if (state == MorphCtaState.RUNNING) 1.dp else 0.dp,
+                color = if (state == MorphCtaState.RUNNING) c.hairline else Color.Transparent,
+                shape = shape
+            )
+            .clickable(enabled = enabled) {
+                if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            }
+            .semantics {
+                role = Role.Button
+                contentDescription = when (state) {
+                    MorphCtaState.IDLE -> idleText
+                    MorphCtaState.RUNNING -> runningText
+                    MorphCtaState.DONE -> doneText
+                    MorphCtaState.ERROR -> "Retry"
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (state == MorphCtaState.RUNNING) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxWidth(animProgress.coerceAtLeast(0.03f))
+                    .fillMaxHeight()
+                    .background(c.accentSoft)
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = AdaptiveSpace.lg)
+        ) {
+            if (state == MorphCtaState.DONE) {
+                Icon(AdaptiveIcons.Check, null, tint = fg, modifier = Modifier.size(18.dp))
+            } else if (state == MorphCtaState.ERROR) {
+                Icon(AdaptiveIcons.Alert, null, tint = fg, modifier = Modifier.size(18.dp))
+            }
+            Text(
+                text = when (state) {
+                    MorphCtaState.IDLE -> idleText
+                    MorphCtaState.RUNNING -> runningText
+                    MorphCtaState.DONE -> doneText
+                    MorphCtaState.ERROR -> "Retry"
+                },
+                style = AdaptiveType.bodyStrong.copy(fontFeatureSettings = "tnum"),
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (state == MorphCtaState.IDLE) {
+                Icon(AdaptiveIcons.ArrowRight, null, tint = fg, modifier = Modifier.size(17.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun TopScreenBar(
+    title: String,
+    badge: String? = null,
+    badgeColor: Color = AdaptiveTheme.colors.accent,
+    badgeBg: Color = AdaptiveTheme.colors.accentSoft,
+    onBack: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val c = AdaptiveTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AdaptiveSpace.lg, vertical = AdaptiveSpace.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.sm),
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(AdaptiveSpace.minTouch)
+                    .clip(CircleShape)
+                    .background(c.surface2)
+                    .clickable(onClick = onBack)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "Navigate back"
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(AdaptiveIcons.Back, null, tint = c.ink, modifier = Modifier.size(20.dp))
+            }
+            Text(
+                text = title,
+                style = AdaptiveType.titleLg,
+                color = c.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (trailing != null) {
+            trailing()
+        } else if (!badge.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                    .background(badgeBg)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = badge,
+                    style = AdaptiveType.labelStrong,
+                    color = badgeColor,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+enum class CalloutTone { NEUTRAL, WARN, ERROR, OK }
+
+@Composable
+fun StateCallout(
+    tone: CalloutTone,
+    icon: ImageVector,
+    title: String,
+    message: String,
+    nextStep: String? = null,
+    primaryLabel: String? = null,
+    onPrimary: (() -> Unit)? = null,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val c = AdaptiveTheme.colors
+    val (bg, fg, border) = when (tone) {
+        CalloutTone.WARN -> Triple(c.warnBg, c.warn, c.warn.copy(alpha = 0.45f))
+        CalloutTone.ERROR -> Triple(c.errBg, c.err, c.err.copy(alpha = 0.45f))
+        CalloutTone.OK -> Triple(c.okBg, c.ok, c.ok.copy(alpha = 0.45f))
+        CalloutTone.NEUTRAL -> Triple(c.surface, c.ink2, c.hairline)
+    }
+    AdaptiveTile(
+        modifier = modifier.fillMaxWidth(),
+        backgroundColor = bg,
+        borderColor = border
+    ) {
+        Column(
+            modifier = Modifier.padding(AdaptiveSpace.lg),
+            verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.sm)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.sm)) {
+                Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
+                Text(title, style = AdaptiveType.bodyStrong, color = fg)
+            }
+            Text(message, style = AdaptiveType.body, color = c.ink)
+            if (!nextStep.isNullOrBlank()) {
+                Text(nextStep, style = AdaptiveType.label, color = c.ink2)
+            }
+            if (primaryLabel != null && onPrimary != null) {
+                Row(
+                    modifier = Modifier.padding(top = AdaptiveSpace.xs),
+                    horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.sm)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .sizeIn(minHeight = AdaptiveSpace.minTouch)
+                            .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                            .background(c.surface)
+                            .border(1.dp, c.hairline, RoundedCornerShape(AdaptiveRadius.pill))
+                            .clickable(onClick = onPrimary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(primaryLabel, style = AdaptiveType.labelStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (secondaryLabel != null && onSecondary != null) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .sizeIn(minHeight = AdaptiveSpace.minTouch)
+                                .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                                .background(c.accentSoft)
+                                .clickable(onClick = onSecondary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(secondaryLabel, style = AdaptiveType.labelStrong, color = c.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Real draggable Before / After preview slider rendered from staged preview JPEGs. */
+@Composable
+fun BeforeAfterSlider(
+    beforePath: String,
+    afterPath: String,
+    modifier: Modifier = Modifier
+) {
+    val c = AdaptiveTheme.colors
+    val beforeBmp by produceState<Bitmap?>(null, beforePath) {
+        value = withContext(Dispatchers.IO) {
+            if (beforePath.isNotBlank() && File(beforePath).exists()) BitmapFactory.decodeFile(beforePath) else null
+        }
+    }
+    val afterBmp by produceState<Bitmap?>(null, afterPath) {
+        value = withContext(Dispatchers.IO) {
+            if (afterPath.isNotBlank() && File(afterPath).exists()) BitmapFactory.decodeFile(afterPath) else null
+        }
+    }
+    if (beforeBmp == null && afterBmp == null) return
+
+    var fraction by remember { mutableFloatStateOf(0.5f) }
+    var widthPx by remember { mutableFloatStateOf(1f) }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(196.dp)
+            .clip(RoundedCornerShape(AdaptiveRadius.tile))
+            .background(c.surface2)
+            .border(1.dp, c.hairline, RoundedCornerShape(AdaptiveRadius.tile))
+            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    fraction = (change.position.x / widthPx).coerceIn(0.08f, 0.92f)
+                }
+            }
+            .semantics {
+                contentDescription = "Before and after comparison slider. Drag left or right to compare."
+            }
+    ) {
+        afterBmp?.let {
+            Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = "Compressed output preview",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        beforeBmp?.let { bmp ->
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(fraction)
+                    .clip(RoundedCornerShape(0.dp))
+            ) {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "Original file preview",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        // Divider line + handle
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .offset { IntOffset((widthPx * fraction).roundToInt() - 1, 0) }
+                .width(2.dp)
+                .fillMaxHeight()
+                .background(Color.White)
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .offset { IntOffset((widthPx * fraction).roundToInt() - 16, 0) }
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+                .border(1.dp, Color(0x33000000), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("\u2039\u203A", color = Color(0xFF111419), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        }
+
+        // Corner labels
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                .background(Color(0xB30D0F12))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+            Text("Before", style = AdaptiveType.label, color = Color.White)
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                .background(Color(0xB30D0F12))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+            Text("After", style = AdaptiveType.label, color = Color.White)
+        }
+    }
+}

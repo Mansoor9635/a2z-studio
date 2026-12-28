@@ -1,0 +1,47 @@
+package com.a2z.studio
+
+import com.a2z.studio.engine.Formatters
+import com.a2z.studio.engine.SafeFileStore
+import com.a2z.studio.engine.ToolCatalog
+import com.a2z.studio.model.FileCategory
+import com.a2z.studio.model.OutputFormat
+import com.a2z.studio.model.ToolId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class FormattersAndCatalogTest {
+
+    @Test
+    fun formatsSizesAndDeltasCorrectly() {
+        assertEquals("512 B", Formatters.bytes(512L))
+        assertEquals("1.0 MB", Formatters.bytes(1_048_576L))
+        assertEquals("\u221275%", Formatters.deltaBadge(1000L, 250L))
+        assertEquals("+20%", Formatters.deltaBadge(1000L, 1200L))
+        assertEquals("01:42", Formatters.duration(102_000L))
+        assertEquals("tar.gz", Formatters.extensionOf("backup.tar.gz"))
+    }
+
+    @Test
+    fun catalogRoutesCorrectToolsAndLgplFormats() {
+        val vidTools = ToolCatalog.applicableTools(FileCategory.VIDEO, 1)
+        assertTrue(ToolId.VIDEO_COMPRESS in vidTools)
+        assertTrue(ToolId.VIDEO_TO_GIF in vidTools)
+        assertTrue(ToolId.VIDEO_EXTRACT_AUDIO in vidTools)
+
+        val audioFmts = ToolCatalog.formatsFor(ToolId.AUDIO_CONVERT)
+        assertTrue(OutputFormat.MP3 in audioFmts)
+        assertTrue(OutputFormat.FLAC in audioFmts)
+        assertTrue(OutputFormat.OGG in audioFmts)
+
+        val vidFmts = ToolCatalog.formatsFor(ToolId.VIDEO_CONVERT)
+        assertTrue(OutputFormat.MKV in vidFmts)
+    }
+
+    @Test(expected = SecurityException::class)
+    fun zipSlipPathTraversalIsBlocked() {
+        val temp = File(System.getProperty("java.io.tmpdir"), "a2z_test_zip")
+        SafeFileStore.safeZipEntryFile(temp, "../../evil.sh")
+    }
+}
