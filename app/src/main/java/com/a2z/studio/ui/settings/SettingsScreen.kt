@@ -59,7 +59,11 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val c = AdaptiveTheme.colors
-    val caps = remember { CapabilityRegistry.inspect() }
+    val caps by androidx.compose.runtime.produceState<com.a2z.studio.model.CodecCapabilities?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            CapabilityRegistry.inspect()
+        }
+    }
     var cacheBytes by remember { mutableLongStateOf(SafeFileStore.stagingSizeBytes(context)) }
 
     Column(
@@ -72,7 +76,7 @@ fun SettingsScreen(
 
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(AdaptiveSpace.lg),
+            contentPadding = PaddingValues(start = AdaptiveSpace.lg, end = AdaptiveSpace.lg, top = AdaptiveSpace.lg, bottom = 72.dp),
             verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)
         ) {
             item { Text("APPEARANCE", style = AdaptiveType.section, color = c.ink3) }
@@ -211,11 +215,11 @@ fun SettingsScreen(
             item {
                 AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CodecRow("HW H.264 encoder", caps.hasHwH264)
-                        CodecRow("HW HEVC encoder", caps.hasHwHevc)
-                        CodecRow("HW VP9 encoder", caps.hasHwVp9)
-                        CodecRow("HW AAC encoder", caps.hasHwAac)
-                        CodecRow(caps.ffmpegSummary, caps.ffmpegAvailable)
+                        CodecRow("HW H.264 encoder", caps?.hasHwH264 == true)
+                        CodecRow("HW HEVC encoder", caps?.hasHwHevc == true)
+                        CodecRow("HW VP9 encoder", caps?.hasHwVp9 == true)
+                        CodecRow("HW AAC encoder", caps?.hasHwAac == true)
+                        CodecRow(caps?.ffmpegSummary ?: "Loading FFmpeg LGPL\u2026", caps?.ffmpegAvailable == true)
                     }
                 }
             }

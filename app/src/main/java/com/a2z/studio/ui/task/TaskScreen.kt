@@ -350,8 +350,8 @@ fun TaskScreen(
                         }
                     }
 
-                    // Live Estimated Output Size Hero Card
-                    item {
+                    // Live Estimated Output Size Hero Card (hidden when selected file is corrupt/unreadable)
+                    if (!hasCorrupt) item {
                         AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier

@@ -42,8 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -134,7 +136,8 @@ fun AdaptiveTile(
         shape = shape,
         color = backgroundColor,
         border = BorderStroke(1.dp, borderColor),
-        shadowElevation = if (AdaptiveTheme.colors.isDark) 0.dp else 1.dp
+        // Never draw elevation shadow under translucent tinted surfaces (it bleeds through alpha).
+        shadowElevation = if (AdaptiveTheme.colors.isDark || backgroundColor.alpha < 0.99f) 0.dp else 1.dp
     ) {
         Column(content = content)
     }
@@ -189,19 +192,30 @@ fun FrostedGlassDock(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to c.canvas.copy(alpha = 0f),
+                    0.5f to c.canvas.copy(alpha = 0.85f),
+                    1f to c.canvas
+                )
+            )
             .navigationBarsPadding()
             .padding(horizontal = AdaptiveSpace.lg, vertical = AdaptiveSpace.md)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(AdaptiveRadius.pill))
-                .background(c.glass)
-                .border(1.dp, c.glassRim, RoundedCornerShape(AdaptiveRadius.pill))
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(AdaptiveRadius.pill),
+            color = c.glass,
+            border = BorderStroke(1.dp, c.glassRim),
+            shadowElevation = if (c.isDark) 12.dp else 8.dp
         ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             DockTab.entries.forEach { tab ->
                 val selected = activeRoute == tab.route
                 val tint by animateColorAsState(
@@ -273,6 +287,7 @@ fun FrostedGlassDock(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -609,19 +624,18 @@ fun BeforeAfterSlider(
             )
         }
         beforeBmp?.let { bmp ->
-            Box(
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = "Original file preview",
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(fraction)
-                    .clip(RoundedCornerShape(0.dp))
-            ) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = "Original file preview",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+                    .fillMaxSize()
+                    .drawWithContent {
+                        clipRect(right = size.width * fraction) {
+                            this@drawWithContent.drawContent()
+                        }
+                    }
+            )
         }
         // Divider line + handle
         Box(

@@ -23,9 +23,13 @@ class A2ZApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        PDFBoxResourceLoader.init(applicationContext)
         createNotificationChannels()
         container = AppContainer(this)
+        // Warm PDFBox & native codec/FFmpeg capabilities off the UI thread so Frame 1 is instant.
+        Thread {
+            runCatching { PDFBoxResourceLoader.init(applicationContext) }
+            runCatching { com.a2z.studio.engine.CapabilityRegistry.inspect() }
+        }.start()
     }
 
     private fun createNotificationChannels() {

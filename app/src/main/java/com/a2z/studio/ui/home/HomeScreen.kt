@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +64,11 @@ fun HomeScreen(
     onEditPins: () -> Unit
 ) {
     val c = AdaptiveTheme.colors
-    val caps = CapabilityRegistry.inspect()
+    val caps by androidx.compose.runtime.produceState<com.a2z.studio.model.CodecCapabilities?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            CapabilityRegistry.inspect()
+        }
+    }
     val finished = recentJobs.filter {
         it.status == JobStatus.COMPLETED || it.status == JobStatus.PARTIAL_FAILURE || it.status == JobStatus.OUTPUT_LARGER
     }
@@ -107,7 +112,7 @@ fun HomeScreen(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = if (caps.ffmpegAvailable) "On-device · HW Media3 + FFmpeg LGPL" else "On-device converter & compressor",
+                        text = if (caps?.ffmpegAvailable == true) "On-device · HW Media3 + FFmpeg LGPL" else "On-device converter & compressor",
                         style = AdaptiveType.label,
                         color = c.ink3,
                         maxLines = 1,
@@ -255,7 +260,7 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 CategoryIconBadge(lead.category, toolIcon(lead))
-                                if (lead.category.name == "VIDEO" && caps.hasHwH264) {
+                                if (lead.category.name == "VIDEO" && caps?.hasHwH264 == true) {
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(AdaptiveRadius.pill))
@@ -392,13 +397,14 @@ fun HomeScreen(
 
 @Composable
 private fun HeroQuickPill(label: String, tint: Color, onClick: () -> Unit) {
+    val bg = if (AdaptiveTheme.colors.isDark) tint.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.18f)
     Box(
         modifier = Modifier
-            .sizeIn(minHeight = 36.dp)
+            .sizeIn(minHeight = 38.dp)
             .clip(RoundedCornerShape(AdaptiveRadius.pill))
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(bg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(label, style = AdaptiveType.labelStrong, color = tint, maxLines = 1)
@@ -428,8 +434,22 @@ private fun CompactPinnedTile(tool: ToolId, modifier: Modifier = Modifier, onCli
 @Composable
 private fun InlinePinnedTile(tool: ToolId, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = AdaptiveTheme.colors
+    val subtitle = when (tool) {
+        ToolId.VIDEO_EXTRACT_AUDIO -> "M4A · MP3 · OGG"
+        ToolId.ARCHIVE_CREATE -> "Create · Extract"
+        ToolId.IMAGE_COMPRESS -> "JPG · WebP · PNG"
+        ToolId.VIDEO_TO_GIF -> "Palette GIF"
+        ToolId.PDF_COMPRESS -> "Lossless PDF"
+        ToolId.CHECKSUM_HASH -> "SHA-256 · MD5"
+        else -> tool.category.label
+    }
+    val label = when (tool) {
+        ToolId.VIDEO_EXTRACT_AUDIO -> "Extract Audio"
+        ToolId.ARCHIVE_CREATE -> "ZIP Archive"
+        else -> tool.shortTitle
+    }
     AdaptiveTile(
-        modifier = modifier.sizeIn(minHeight = 62.dp),
+        modifier = modifier.sizeIn(minHeight = 64.dp),
         onClick = onClick,
         contentDesc = tool.title
     ) {
@@ -442,8 +462,8 @@ private fun InlinePinnedTile(tool: ToolId, modifier: Modifier = Modifier, onClic
         ) {
             CategoryIconBadge(tool.category, toolIcon(tool), size = 34.dp, iconSize = 16.dp, cornerRadius = 10.dp)
             Column(modifier = Modifier.weight(1f)) {
-                Text(tool.shortTitle, style = AdaptiveType.labelStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(tool.category.label, style = AdaptiveType.label, color = c.ink3, maxLines = 1)
+                Text(label, style = AdaptiveType.labelStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = AdaptiveType.label, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

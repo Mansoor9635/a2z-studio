@@ -64,7 +64,11 @@ fun AllToolsScreen(
     val c = AdaptiveTheme.colors
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<FileCategory?>(null) }
-    val caps = CapabilityRegistry.inspect()
+    val caps by androidx.compose.runtime.produceState<com.a2z.studio.model.CodecCapabilities?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            CapabilityRegistry.inspect()
+        }
+    }
 
     val filtered = remember(query, selectedCategory) {
         val q = query.trim().lowercase()
@@ -223,7 +227,7 @@ fun AllToolsScreen(
                 items(tools, key = { it.name }) { tool ->
                     val pinned = tool in pinnedTools
                     val badgeText = when {
-                        tool == ToolId.VIDEO_COMPRESS && caps.hasHwH264 -> "HW Media3"
+                        tool == ToolId.VIDEO_COMPRESS && caps?.hasHwH264 == true -> "HW Media3"
                         tool in setOf(ToolId.VIDEO_TO_GIF, ToolId.AUDIO_CONVERT, ToolId.AUDIO_COMPRESS, ToolId.AUDIO_TRIM) -> "FFmpeg LGPL"
                         tool in setOf(ToolId.PDF_COMPRESS, ToolId.PDF_MERGE, ToolId.PDF_SPLIT, ToolId.PDF_ROTATE, ToolId.PDF_SECURITY) -> "Lossless PDFBox"
                         else -> null
