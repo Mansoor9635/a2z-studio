@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +59,8 @@ fun HistoryScreen(
     onPickFiles: () -> Unit
 ) {
     val c = AdaptiveTheme.colors
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     var filterCat by remember { mutableStateOf<FileCategory?>(null) }
 
     val history = remember(jobs, query, filterCat) {
@@ -115,9 +118,8 @@ fun HistoryScreen(
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) Text("Search past conversions\u2026", style = AdaptiveType.body, color = c.ink3)
                     BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
+                        state = queryState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = AdaptiveType.body.copy(color = c.ink),
                         cursorBrush = SolidColor(c.accent),
                         modifier = Modifier.fillMaxWidth()

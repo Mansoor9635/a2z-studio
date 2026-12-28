@@ -52,6 +52,18 @@ android {
         buildConfig = true
     }
 
+    // Per-ABI APK splits on release builds keep FFmpeg LGPL downloads slim (~25-32 MB per device)
+    // while keeping debug builds as a single universal APK for rapid emulator/phone iteration.
+    splits {
+        abi {
+            isEnable = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+            reset()
+            // dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9 ships 64-bit ABIs (arm64-v8a, x86_64)
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
     packaging {
         resources {
             excludes += setOf(

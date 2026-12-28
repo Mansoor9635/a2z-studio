@@ -26,9 +26,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,8 +50,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.a2z.studio.designsystem.AdaptiveIcons
@@ -126,7 +127,7 @@ fun TaskScreen(
         mutableStateOf((initialAdvanced ?: AdvancedOptions()).copy(stripMetadata = stripExifDefault))
     }
     var advancedExpanded by remember { mutableStateOf(false) }
-    var password by remember { mutableStateOf("") }
+    val passwordState = rememberTextFieldState()
     var showPassword by remember { mutableStateOf(false) }
     var targetSizeInput by remember { mutableStateOf("25") }
     var applyToAllBatch by remember { mutableStateOf(true) }
@@ -416,12 +417,10 @@ fun TaskScreen(
                                             color = c.ink
                                         )
                                     }
-                                    OutlinedTextField(
-                                        value = password,
-                                        onValueChange = { password = it },
-                                        singleLine = true,
+                                    OutlinedSecureTextField(
+                                        state = passwordState,
                                         placeholder = { Text("Enter password (memory only)") },
-                                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                        textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
                                         trailingIcon = {
                                             TextButton(onClick = { showPassword = !showPassword }) {
                                                 Text(if (showPassword) "Hide" else "Show", color = c.accent)
@@ -581,7 +580,7 @@ fun TaskScreen(
                         files.isEmpty() -> onAddMoreFiles()
                         ctaState == MorphCtaState.RUNNING -> onOpenQueue()
                         ctaState == MorphCtaState.DONE && activeJob != null -> onOpenResult(activeJob.id)
-                        else -> onStartTask(config, password.ifBlank { null })
+                        else -> onStartTask(config, passwordState.text.toString().ifBlank { null })
                     }
                 }
             )

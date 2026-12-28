@@ -20,6 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +65,8 @@ fun AllToolsScreen(
     onTogglePin: (ToolId) -> Unit
 ) {
     val c = AdaptiveTheme.colors
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     var selectedCategory by remember { mutableStateOf<FileCategory?>(null) }
     val caps by androidx.compose.runtime.produceState<com.a2z.studio.model.CodecCapabilities?>(null) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -120,9 +124,8 @@ fun AllToolsScreen(
                         Text("Search compress, GIF, MKV, PDF, 7z\u2026", style = AdaptiveType.body, color = c.ink3)
                     }
                     BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
+                        state = queryState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = AdaptiveType.body.copy(color = c.ink),
                         cursorBrush = SolidColor(c.accent),
                         modifier = Modifier.fillMaxWidth()
@@ -131,9 +134,9 @@ fun AllToolsScreen(
                 if (query.isNotEmpty()) {
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(AdaptiveSpace.minTouch)
                             .clip(CircleShape)
-                            .clickable { query = "" },
+                            .clickable { queryState.clearText() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(AdaptiveIcons.Close, "Clear search", tint = c.ink2, modifier = Modifier.size(16.dp))
@@ -210,7 +213,7 @@ fun AllToolsScreen(
                     title = "No matching tools",
                     message = "Nothing matched \"$query\". Clear your search or switch category filter.",
                     primaryLabel = "Clear search",
-                    onPrimary = { query = ""; selectedCategory = null }
+                    onPrimary = { queryState.clearText(); selectedCategory = null }
                 )
             }
         } else {
