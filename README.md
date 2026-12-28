@@ -4,9 +4,9 @@ A native, privacy-first Android app for compressing, converting, and editing ima
 
 No uploads, no ads, no tracking, no broad storage permissions — original files are never overwritten or deleted without asking.
 
-## Download APK (v1.0.0)
-- **Android phones (recommended, `arm64-v8a`, 38.5 MB):** [Download `A2Z-Studio-v1.0.0-arm64-v8a.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.0/A2Z-Studio-v1.0.0-arm64-v8a.apk)
-- **Universal (`arm64-v8a` + `x86_64` / emulators, 75.1 MB):** [Download `A2Z-Studio-v1.0.0-universal.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.0/A2Z-Studio-v1.0.0-universal.apk)
+## Download APK (v1.0.1)
+- **Android phones (recommended, `arm64-v8a`, 38.5 MB):** [Download `A2Z-Studio-v1.0.1-arm64-v8a.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.1/A2Z-Studio-v1.0.1-arm64-v8a.apk)
+- **Universal (`arm64-v8a` + `x86_64` / emulators, 75.2 MB):** [Download `A2Z-Studio-v1.0.1-universal.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.1/A2Z-Studio-v1.0.1-universal.apk)
 - **All releases:** [github.com/Mansoor9635/a2z-studio/releases](https://github.com/Mansoor9635/a2z-studio/releases)
 
 > **Install note:** These preview builds are R8-minified and signed with the standard Android debug key for direct sideloading (Android may ask to allow installs from your browser/Files app). For Google Play or production distribution, rebuild and sign with your own private keystore.

@@ -1,14 +1,18 @@
 package com.a2z.studio.designsystem
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -112,7 +116,7 @@ object AdaptiveSpace {
     val xl = 24.dp
     val xxl = 32.dp
     val minTouch = 48.dp
-    val dockBottomClearance = 104.dp
+    val dockBottomClearance = 128.dp
 }
 
 /** Adaptive Depth corner hierarchy. */
@@ -125,96 +129,66 @@ object AdaptiveRadius {
     val pill = 999.dp
 }
 
-/** Expressive hierarchy with strict tabular numeral support for sizes, percentages & ETAs. */
+/**
+ * Balanced, even typography scale across the entire app.
+ * PlatformTextStyle(includeFontPadding = false) + LineHeightStyle prevents uneven vertical
+ * spacing or overlapping rows across OEM system fonts (vivo, Samsung, Pixel, Xiaomi).
+ */
 object AdaptiveType {
     private val Family = FontFamily.SansSerif
+    private val Platform = PlatformTextStyle(includeFontPadding = false)
+    private val HeightStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
+        trim = LineHeightStyle.Trim.None
+    )
 
-    val heroMetric = TextStyle(
+    private fun style(
+        sizeSp: Float,
+        lineHeightSp: Float,
+        weight: FontWeight,
+        letterSpacingSp: Float = 0f,
+        tabular: Boolean = false
+    ) = TextStyle(
         fontFamily = Family,
-        fontWeight = FontWeight.Bold,
-        fontSize = 36.sp,
-        lineHeight = 40.sp,
-        letterSpacing = (-1.2).sp,
-        fontFeatureSettings = "tnum"
+        fontWeight = weight,
+        fontSize = sizeSp.sp,
+        lineHeight = lineHeightSp.sp,
+        letterSpacing = letterSpacingSp.sp,
+        fontFeatureSettings = if (tabular) "tnum" else null,
+        platformStyle = Platform,
+        lineHeightStyle = HeightStyle
     )
-    val display = TextStyle(
-        fontFamily = Family,
-        fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.75).sp
-    )
-    val titleLg = TextStyle(
-        fontFamily = Family,
-        fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.4).sp
-    )
-    val title = TextStyle(
-        fontFamily = Family,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-        letterSpacing = (-0.2).sp
-    )
-    val body = TextStyle(
-        fontFamily = Family,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
-    )
-    val bodyStrong = TextStyle(
-        fontFamily = Family,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
-    )
-    val label = TextStyle(
-        fontFamily = Family,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
-    )
-    val labelStrong = TextStyle(
-        fontFamily = Family,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
-    )
-    val section = TextStyle(
-        fontFamily = Family,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.8.sp
-    )
-    val metric = TextStyle(
-        fontFamily = Family,
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.6).sp,
-        fontFeatureSettings = "tnum"
-    )
-    val tabular = TextStyle(
-        fontFamily = Family,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        fontFeatureSettings = "tnum"
-    )
+
+    val heroMetric = style(32f, 40f, FontWeight.Bold, -0.8f, tabular = true)
+    val metric = style(22f, 30f, FontWeight.Bold, -0.4f, tabular = true)
+    val display = style(24f, 32f, FontWeight.Bold, -0.5f)
+    val titleLg = style(18f, 26f, FontWeight.Bold, -0.3f)
+    val title = style(15f, 22f, FontWeight.SemiBold, -0.15f)
+    val body = style(14f, 21f, FontWeight.Normal)
+    val bodyStrong = style(14f, 21f, FontWeight.SemiBold)
+    val label = style(12.5f, 18f, FontWeight.Medium)
+    val labelStrong = style(12.5f, 18f, FontWeight.SemiBold)
+    val section = style(12f, 18f, FontWeight.SemiBold, 0.7f)
+    val tabular = style(12.5f, 18f, FontWeight.Medium, tabular = true)
 }
 
-/** Fast, interruptible motion specs (150-300ms target, honoring reduced motion). */
+/** Smooth high-refresh-rate motion curves (zero full-screen alpha flattening). */
 object AdaptiveMotion {
-    const val FAST_MS = 150
+    const val FAST_MS = 140
     const val STANDARD_MS = 220
-    const val MORPH_MS = 260
+    const val NAV_PUSH_MS = 260
+    const val NAV_POP_MS = 240
+    const val MORPH_MS = 250
+
+    /** Flagship decelerating ease for 60/90/120/144Hz GPU slide transitions. */
+    val FluidEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
     fun <T> adaptiveSpring(reducedMotion: Boolean): FiniteAnimationSpec<T> =
-        if (reducedMotion) snap() else spring(dampingRatio = 0.82f, stiffness = 520f)
+        if (reducedMotion) snap() else spring(dampingRatio = 0.86f, stiffness = 500f)
 
     fun <T> adaptiveTween(reducedMotion: Boolean, ms: Int = STANDARD_MS): FiniteAnimationSpec<T> =
-        if (reducedMotion) snap() else tween(durationMillis = ms)
+        if (reducedMotion) snap() else tween(durationMillis = ms, easing = FluidEasing)
+
+    fun navSlideSpec(reducedMotion: Boolean, ms: Int): FiniteAnimationSpec<IntOffset> =
+        if (reducedMotion) snap() else tween(durationMillis = ms, easing = FluidEasing)
 }

@@ -12,10 +12,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -64,6 +70,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        enableMaxRefreshRate()
         extractSharedUris(intent)?.takeIf { it.isNotEmpty() }?.let { pendingUris.value = it }
 
         val container = (application as A2ZApp).container
@@ -86,6 +93,36 @@ class MainActivity : ComponentActivity() {
                     incomingUris = pendingUris.value,
                     onConsumeIncomingUris = { pendingUris.value = emptyList() }
                 )
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        enableMaxRefreshRate()
+    }
+
+    /**
+     * Opt into the highest supported display refresh rate matching the current resolution
+     * (e.g., 144Hz, 120Hz, or 90Hz) instead of allowing OEM throttles to lock the app at 60/90Hz.
+     */
+    private fun enableMaxRefreshRate() {
+        runCatching {
+            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else {
+                @Suppress("DEPRECATION") windowManager.defaultDisplay
+            } ?: return
+            val currentMode = activeDisplay.mode
+            val bestMode = activeDisplay.supportedModes
+                .filter { it.physicalWidth == currentMode.physicalWidth && it.physicalHeight == currentMode.physicalHeight }
+                .maxByOrNull { it.refreshRate }
+                ?: activeDisplay.supportedModes.maxByOrNull { it.refreshRate }
+                ?: return
+
+            val lp = window.attributes
+            if (lp.preferredDisplayModeId != bestMode.modeId || lp.preferredRefreshRate != bestMode.refreshRate) {
+                lp.preferredDisplayModeId = bestMode.modeId
+                lp.preferredRefreshRate = bestMode.refreshRate
+                window.attributes = lp
             }
         }
     }
@@ -194,18 +231,56 @@ private fun A2ZRoot(
 
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route ?: DockTab.HOME.route
-    val showDock = currentRoute in DockTab.entries.map { it.route }
-    val activeQueueCount = jobs.count { it.status == com.a2z.studio.model.JobStatus.RUNNING || it.status == com.a2z.studio.model.JobStatus.QUEUED }
+    val dockRoutes = remember { DockTab.entries.map { it.route }.toSet() }
+    val showDock = currentRoute in dockRoutes
+    val activeQueueCount = remember(jobs) {
+        jobs.count { it.status == com.a2z.studio.model.JobStatus.RUNNING || it.status == com.a2z.studio.model.JobStatus.QUEUED }
+    }
     val reducedMotion = com.a2z.studio.designsystem.AdaptiveTheme.reducedMotion
+    val canvasColor = com.a2z.studio.designsystem.AdaptiveTheme.colors.canvas
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    // Opaque GPU slide transitions eliminate the full-screen alpha snapshot/jitter on Back.
+    val pushEnter: () -> EnterTransition = {
+        if (reducedMotion) EnterTransition.None
+        else slideInHorizontally(AdaptiveMotion.navSlideSpec(false, AdaptiveMotion.NAV_PUSH_MS)) { it }
+    }
+    val pushExit: () -> ExitTransition = {
+        if (reducedMotion) ExitTransition.None
+        else slideOutHorizontally(AdaptiveMotion.navSlideSpec(false, AdaptiveMotion.NAV_PUSH_MS)) { -it / 5 }
+    }
+    val popEnter: () -> EnterTransition = {
+        if (reducedMotion) EnterTransition.None
+        else slideInHorizontally(AdaptiveMotion.navSlideSpec(false, AdaptiveMotion.NAV_POP_MS)) { -it / 5 }
+    }
+    val popExit: () -> ExitTransition = {
+        if (reducedMotion) ExitTransition.None
+        else slideOutHorizontally(AdaptiveMotion.navSlideSpec(false, AdaptiveMotion.NAV_POP_MS)) { it }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(canvasColor)) {
         NavHost(
             navController = navController,
             startDestination = DockTab.HOME.route,
-            enterTransition = { fadeIn(AdaptiveMotion.adaptiveTween(reducedMotion, 180)) + slideInHorizontally { if (reducedMotion) 0 else it / 16 } },
-            exitTransition = { fadeOut(AdaptiveMotion.adaptiveTween(reducedMotion, 160)) },
-            popEnterTransition = { fadeIn(AdaptiveMotion.adaptiveTween(reducedMotion, 180)) },
-            popExitTransition = { fadeOut(AdaptiveMotion.adaptiveTween(reducedMotion, 160)) + slideOutHorizontally { if (reducedMotion) 0 else it / 16 } }
+            enterTransition = {
+                val target = targetState.destination.route
+                val source = initialState.destination.route
+                if (target in dockRoutes && source in dockRoutes) EnterTransition.None else pushEnter()
+            },
+            exitTransition = {
+                val target = targetState.destination.route
+                val source = initialState.destination.route
+                if (target in dockRoutes && source in dockRoutes) ExitTransition.None else pushExit()
+            },
+            popEnterTransition = {
+                val target = targetState.destination.route
+                val source = initialState.destination.route
+                if (target in dockRoutes && source in dockRoutes) EnterTransition.None else popEnter()
+            },
+            popExitTransition = {
+                val target = targetState.destination.route
+                val source = initialState.destination.route
+                if (target in dockRoutes && source in dockRoutes) ExitTransition.None else popExit()
+            }
         ) {
             composable(DockTab.HOME.route) {
                 HomeScreen(
@@ -381,7 +456,12 @@ private fun A2ZRoot(
             }
         }
 
-        if (showDock) {
+        AnimatedVisibility(
+            visible = showDock,
+            enter = if (reducedMotion) EnterTransition.None else slideInVertically(AdaptiveMotion.navSlideSpec(false, 200)) { it } + fadeIn(AdaptiveMotion.adaptiveTween(false, 160)),
+            exit = if (reducedMotion) ExitTransition.None else slideOutVertically(AdaptiveMotion.navSlideSpec(false, 180)) { it } + fadeOut(AdaptiveMotion.adaptiveTween(false, 120)),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
             FrostedGlassDock(
                 activeRoute = currentRoute,
                 activeQueueCount = activeQueueCount,
@@ -391,8 +471,7 @@ private fun A2ZRoot(
                         launchSingleTop = true
                         restoreState = true
                     }
-                },
-                modifier = Modifier.align(Alignment.BottomCenter)
+                }
             )
         }
     }

@@ -245,8 +245,9 @@ fun AllToolsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .sizeIn(minHeight = 72.dp)
                                     .clickable { onSelectTool(tool) }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
                                     .semantics {
                                         contentDescription = "${tool.title}. ${tool.description}"
                                     },
@@ -254,21 +255,21 @@ fun AllToolsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 CategoryIconBadge(tool.category, toolIcon(tool))
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(tool.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         if (badgeText != null) {
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(AdaptiveRadius.pill))
                                                     .background(c.surface2)
-                                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
                                             ) {
                                                 Text(badgeText, style = AdaptiveType.label, color = c.ink2, maxLines = 1)
                                             }
                                         }
                                     }
-                                    Text(tool.description, style = AdaptiveType.label, color = c.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(tool.description, style = AdaptiveType.body, color = c.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                                 Box(
                                     modifier = Modifier

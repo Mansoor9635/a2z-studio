@@ -1,5 +1,6 @@
 package com.a2z.studio.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -106,6 +107,7 @@ enum class OutputFormat(
     HASH("txt", "Hash Report", "text/plain", simpleLabel = "Report")
 }
 
+@Immutable
 @Serializable
 data class InputFileInfo(
     val uriString: String,
@@ -128,6 +130,7 @@ data class InputFileInfo(
     val magicDescription: String = ""
 )
 
+@Immutable
 @Serializable
 data class AdvancedOptions(
     val customQuality: Int? = null,          // 10..100 for image / CRF-like
@@ -156,6 +159,7 @@ data class AdvancedOptions(
     val targetSizeMb: Double = 25.0
 )
 
+@Immutable
 @Serializable
 data class TaskConfig(
     val toolId: ToolId,
@@ -165,6 +169,7 @@ data class TaskConfig(
     val saveLabel: String = ""
 )
 
+@Immutable
 @Serializable
 data class EstimateResult(
     val estimatedBytes: Long,
@@ -201,6 +206,7 @@ enum class UiErrorKind {
     GENERIC
 }
 
+@Immutable
 @Serializable
 data class OutputItem(
     val filePath: String,
@@ -218,6 +224,7 @@ data class OutputItem(
     val previewAfterPath: String = ""
 )
 
+@Immutable
 @Serializable
 data class BatchFailureItem(
     val uriString: String,
@@ -226,6 +233,7 @@ data class BatchFailureItem(
     val nextStep: String
 )
 
+@Immutable
 @Serializable
 data class JobRecord(
     val id: String,
@@ -253,6 +261,7 @@ data class JobRecord(
     val isHardwareAccelerated: Boolean = false
 )
 
+@Immutable
 @Serializable
 data class SavedPreset(
     val id: String,
@@ -263,6 +272,7 @@ data class SavedPreset(
     val advanced: AdvancedOptions
 )
 
+@Immutable
 @Serializable
 data class CodecCapabilities(
     val hasHwH264: Boolean,
@@ -275,6 +285,7 @@ data class CodecCapabilities(
     val encoderDetails: List<String>
 )
 
+@Immutable
 @Serializable
 data class DeviceStatus(
     val availableRamMb: Long,

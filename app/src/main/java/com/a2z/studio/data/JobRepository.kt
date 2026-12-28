@@ -147,7 +147,7 @@ class JobRepository(
                         password = pwd
                     ) { progress, msg, hw ->
                         val now = System.currentTimeMillis()
-                        if (now - lastWriteMs > 180L || progress >= 0.99f) {
+                        if (now - lastWriteMs > 250L || progress >= 0.99f) {
                             lastWriteMs = now
                             val elapsedSec = ((now - startMs) / 1000.0).coerceAtLeast(0.5)
                             val eta = if (progress > 0.05f) {

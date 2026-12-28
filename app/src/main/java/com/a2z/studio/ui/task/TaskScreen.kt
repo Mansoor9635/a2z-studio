@@ -218,7 +218,7 @@ fun TaskScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     CategoryIconBadge(first.category, toolIcon(selectedTool), size = 50.dp, iconSize = 24.dp, cornerRadius = 15.dp)
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
                                             text = if (files.size == 1) first.displayName else "${files.size} files selected",
                                             style = AdaptiveType.title,

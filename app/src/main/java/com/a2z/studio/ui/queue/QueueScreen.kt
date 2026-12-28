@@ -77,7 +77,7 @@ fun QueueScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Queue", style = AdaptiveType.display, color = c.ink)
                     Text(
                         if (showTech) {
@@ -138,7 +138,7 @@ fun QueueScreen(
                     Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             CategoryIconBadge(job.category, toolIcon(job.toolId))
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(job.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val eta = if (job.etaSeconds > 0) " \u00B7 ${Formatters.eta(job.etaSeconds)}" else ""
                                 Text("${job.statusMessage}$eta", style = AdaptiveType.tabular, color = c.ink3, maxLines = 1)
@@ -193,7 +193,7 @@ fun QueueScreen(
                     Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             CategoryIconBadge(job.category, toolIcon(job.toolId))
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(job.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(job.statusMessage.ifBlank { job.status.name }, style = AdaptiveType.label, color = c.ink2, maxLines = 2)
                             }
@@ -242,8 +242,8 @@ fun QueueScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CategoryIconBadge(job.category, toolIcon(job.toolId), size = 38.dp, iconSize = 18.dp, cornerRadius = 11.dp)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(job.title, style = AdaptiveType.bodyStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(job.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(job.statusMessage, style = AdaptiveType.tabular, color = c.ink3, maxLines = 1)
                         }
                         Icon(AdaptiveIcons.ChevronRight, null, tint = c.ink3, modifier = Modifier.size(18.dp))

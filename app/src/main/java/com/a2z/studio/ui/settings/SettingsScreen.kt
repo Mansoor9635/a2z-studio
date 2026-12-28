@@ -71,7 +71,12 @@ fun SettingsScreen(
             }
         }
     }
-    var cacheBytes by remember { mutableLongStateOf(SafeFileStore.stagingSizeBytes(context)) }
+    var cacheBytes by remember { mutableLongStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        cacheBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            SafeFileStore.stagingSizeBytes(context)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -286,7 +291,7 @@ private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheck
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = AdaptiveType.bodyStrong, color = c.ink)
             Text(subtitle, style = AdaptiveType.label, color = c.ink3)
         }

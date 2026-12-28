@@ -136,8 +136,7 @@ fun AdaptiveTile(
         shape = shape,
         color = backgroundColor,
         border = BorderStroke(1.dp, borderColor),
-        // Never draw elevation shadow under translucent tinted surfaces (it bleeds through alpha).
-        shadowElevation = if (AdaptiveTheme.colors.isDark || backgroundColor.alpha < 0.99f) 0.dp else 1.dp
+        shadowElevation = 0.dp
     ) {
         Column(content = content)
     }
@@ -195,7 +194,8 @@ fun FrostedGlassDock(
             .background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(
                     0f to c.canvas.copy(alpha = 0f),
-                    0.5f to c.canvas.copy(alpha = 0.85f),
+                    0.35f to c.canvas.copy(alpha = 0.92f),
+                    0.65f to c.canvas,
                     1f to c.canvas
                 )
             )
@@ -207,7 +207,7 @@ fun FrostedGlassDock(
             shape = RoundedCornerShape(AdaptiveRadius.pill),
             color = c.glass,
             border = BorderStroke(1.dp, c.glassRim),
-            shadowElevation = if (c.isDark) 12.dp else 8.dp
+            shadowElevation = if (c.isDark) 8.dp else 4.dp
         ) {
             Row(
                 modifier = Modifier
@@ -270,7 +270,7 @@ fun FrostedGlassDock(
                                 ) {
                                     Text(
                                         text = if (activeQueueCount > 9) "9+" else activeQueueCount.toString(),
-                                        style = AdaptiveType.tabular.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                        style = AdaptiveType.labelStrong,
                                         color = c.accentInk
                                     )
                                 }
@@ -279,7 +279,7 @@ fun FrostedGlassDock(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = tab.label,
-                            style = AdaptiveType.label,
+                            style = AdaptiveType.labelStrong,
                             color = tint,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -301,6 +301,14 @@ fun FrostedBottomActionSheet(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to c.canvas.copy(alpha = 0f),
+                    0.35f to c.canvas.copy(alpha = 0.94f),
+                    0.7f to c.canvas,
+                    1f to c.canvas
+                )
+            )
             .navigationBarsPadding()
             .padding(horizontal = AdaptiveSpace.lg, vertical = AdaptiveSpace.md)
     ) {

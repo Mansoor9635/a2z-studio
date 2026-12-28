@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.a2z.studio.designsystem.AdaptiveIcons
 import com.a2z.studio.designsystem.AdaptiveRadius
 import com.a2z.studio.designsystem.AdaptiveSpace
@@ -75,12 +74,16 @@ fun HomeScreen(
             }
         }
     }
-    val finished = recentJobs.filter {
-        it.status == JobStatus.COMPLETED || it.status == JobStatus.PARTIAL_FAILURE || it.status == JobStatus.OUTPUT_LARGER
+    val finished = androidx.compose.runtime.remember(recentJobs) {
+        recentJobs.filter {
+            it.status == JobStatus.COMPLETED || it.status == JobStatus.PARTIAL_FAILURE || it.status == JobStatus.OUTPUT_LARGER
+        }
     }
-    val totalSaved = finished
-        .filter { it.toolId != ToolId.ARCHIVE_EXTRACT && it.toolId != ToolId.CHECKSUM_HASH && it.toolId != ToolId.ARCHIVE_CREATE }
-        .sumOf { (it.totalInputBytes - it.totalOutputBytes).coerceAtLeast(0L) }
+    val totalSaved = androidx.compose.runtime.remember(finished) {
+        finished
+            .filter { it.toolId != ToolId.ARCHIVE_EXTRACT && it.toolId != ToolId.CHECKSUM_HASH && it.toolId != ToolId.ARCHIVE_CREATE }
+            .sumOf { (it.totalInputBytes - it.totalOutputBytes).coerceAtLeast(0L) }
+    }
     val pins = pinnedTools.ifEmpty {
         listOf(ToolId.VIDEO_COMPRESS, ToolId.IMAGE_CONVERT, ToolId.PDF_MERGE, ToolId.VIDEO_EXTRACT_AUDIO, ToolId.ARCHIVE_CREATE)
     }
@@ -192,10 +195,10 @@ fun HomeScreen(
                             style = AdaptiveType.label,
                             color = c.accentInk.copy(alpha = 0.85f)
                         )
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             "Add files",
-                            style = AdaptiveType.titleLg.copy(fontSize = 22.sp),
+                            style = AdaptiveType.titleLg,
                             color = c.accentInk
                         )
                     }
@@ -357,8 +360,9 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .sizeIn(minHeight = 68.dp)
                                     .clickable { onOpenResult(job.id) }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
                                     .semantics {
                                         contentDescription = "Open result for ${job.title}"
                                     },
@@ -366,8 +370,8 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 CategoryIconBadge(job.category, toolIcon(job.toolId), size = 40.dp, iconSize = 18.dp, cornerRadius = 12.dp)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(job.title, style = AdaptiveType.bodyStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(job.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     val meta = if (job.totalInputBytes > 0L && job.totalOutputBytes > 0L) {
                                         "${Formatters.bytes(job.totalInputBytes)} \u2192 ${Formatters.bytes(job.totalOutputBytes)}"
                                     } else job.statusMessage
@@ -475,8 +479,8 @@ private fun InlinePinnedTile(tool: ToolId, modifier: Modifier = Modifier, onClic
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             CategoryIconBadge(tool.category, toolIcon(tool), size = 34.dp, iconSize = 16.dp, cornerRadius = 10.dp)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(label, style = AdaptiveType.labelStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(label, style = AdaptiveType.bodyStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = AdaptiveType.label, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

@@ -160,8 +160,8 @@ fun HistoryScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CategoryIconBadge(job.category, toolIcon(job.toolId))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(job.title, style = AdaptiveType.bodyStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(job.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${job.toolId.title} \u00B7 ${job.statusMessage}", style = AdaptiveType.tabular, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (job.toolId == com.a2z.studio.model.ToolId.ARCHIVE_EXTRACT || job.toolId == com.a2z.studio.model.ToolId.CHECKSUM_HASH) {
