@@ -25,10 +25,11 @@ class A2ZApp : Application() {
         super.onCreate()
         createNotificationChannels()
         container = AppContainer(this)
-        // Warm PDFBox & native codec/FFmpeg capabilities off the UI thread so Frame 1 is instant.
+        // Low-priority warmup for PDF resources only; FFmpeg native libs load lazily when first needed
+        // to save startup time and RAM on older or low-end devices.
         Thread {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             runCatching { PDFBoxResourceLoader.init(applicationContext) }
-            runCatching { com.a2z.studio.engine.CapabilityRegistry.inspect() }
         }.start()
     }
 

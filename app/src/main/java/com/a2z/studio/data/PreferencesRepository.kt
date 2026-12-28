@@ -25,6 +25,7 @@ data class UserPrefs(
     val maxParallelJobs: Int = 0, // 0 = Auto (thermal + RAM aware)
     val hapticsEnabled: Boolean = true,
     val reducedMotionOverride: Boolean = false,
+    val showTechnicalDetails: Boolean = false, // Hidden by default for normal users
     val pinnedTools: List<ToolId> = DEFAULT_PINNED
 ) {
     companion object {
@@ -46,6 +47,7 @@ class PreferencesRepository(private val context: Context) {
         val PARALLEL = intPreferencesKey("max_parallel")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
+        val SHOW_TECH = booleanPreferencesKey("show_technical_details")
         val PINNED = stringSetPreferencesKey("pinned_tools")
         fun lastPreset(toolId: ToolId) = stringPreferencesKey("last_preset_${toolId.name}")
         fun lastFormat(toolId: ToolId) = stringPreferencesKey("last_format_${toolId.name}")
@@ -63,6 +65,7 @@ class PreferencesRepository(private val context: Context) {
             maxParallelJobs = (p[Keys.PARALLEL] ?: 0).coerceIn(0, 2),
             hapticsEnabled = p[Keys.HAPTICS] ?: true,
             reducedMotionOverride = p[Keys.REDUCED_MOTION] ?: false,
+            showTechnicalDetails = p[Keys.SHOW_TECH] ?: false,
             pinnedTools = pinned.ifEmpty { UserPrefs.DEFAULT_PINNED }
         )
     }
@@ -89,6 +92,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setReducedMotion(enabled: Boolean) {
         context.dataStore.edit { it[Keys.REDUCED_MOTION] = enabled }
+    }
+
+    suspend fun setShowTechnicalDetails(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SHOW_TECH] = enabled }
     }
 
     suspend fun togglePin(toolId: ToolId) {

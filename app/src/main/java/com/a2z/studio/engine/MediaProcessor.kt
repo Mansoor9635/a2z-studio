@@ -258,7 +258,7 @@ object MediaProcessor {
         val tempCopy = if (safInput == null) SafeFileStore.copyUriToTemp(context, uri, input.detectedExt) else null
         val inputArg = safInput ?: tempCopy!!.absolutePath
 
-        val args = buildFfmpegArgs(inputArg, staged.absolutePath, input, config)
+        val args = buildFfmpegArgs(context, inputArg, staged.absolutePath, input, config)
         onProgress(0.03f, "Encoding via FFmpeg LGPL", false)
 
         try {
@@ -357,13 +357,23 @@ object MediaProcessor {
         )
     }
 
+    private fun ffmpegThreadCount(context: Context): Int {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val mi = android.app.ActivityManager.MemoryInfo()
+        am.getMemoryInfo(mi)
+        val lowEnd = am.isLowRamDevice || mi.totalMem <= 4_400L * 1024L * 1024L ||
+            android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q
+        return if (lowEnd) 2 else minOf(4, Runtime.getRuntime().availableProcessors().coerceAtLeast(2))
+    }
+
     private fun buildFfmpegArgs(
+        context: Context,
         inputArg: String,
         outputPath: String,
         input: InputFileInfo,
         config: TaskConfig
     ): Array<String> {
-        val args = mutableListOf("-y")
+        val args = mutableListOf("-y", "-threads", ffmpegThreadCount(context).toString())
         if (config.advanced.trimStartMs > 0L) {
             args += listOf("-ss", "%.2f".format(config.advanced.trimStartMs / 1000.0))
         }

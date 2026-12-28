@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,12 +64,15 @@ fun AllToolsScreen(
     onTogglePin: (ToolId) -> Unit
 ) {
     val c = AdaptiveTheme.colors
+    val showTech = AdaptiveTheme.showTechnicalDetails
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
     var selectedCategory by remember { mutableStateOf<FileCategory?>(null) }
-    val caps by androidx.compose.runtime.produceState<com.a2z.studio.model.CodecCapabilities?>(null) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            CapabilityRegistry.inspect()
+    val caps by androidx.compose.runtime.produceState<com.a2z.studio.model.CodecCapabilities?>(null, showTech) {
+        if (showTech) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                CapabilityRegistry.inspect()
+            }
         }
     }
 
@@ -99,7 +101,7 @@ fun AllToolsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("All tools", style = AdaptiveType.display, color = c.ink)
                 Text(
-                    "${ToolId.entries.size} real on-device tools · tap pin to customize Home",
+                    "${ToolId.entries.size} built-in tools · tap pin to customize Home",
                     style = AdaptiveType.label,
                     color = c.ink3
                 )
@@ -227,61 +229,66 @@ fun AllToolsScreen(
                         modifier = Modifier.padding(top = 6.dp)
                     )
                 }
-                items(tools, key = { it.name }) { tool ->
-                    val pinned = tool in pinnedTools
-                    val badgeText = when {
-                        tool == ToolId.VIDEO_COMPRESS && caps?.hasHwH264 == true -> "HW Media3"
-                        tool in setOf(ToolId.VIDEO_TO_GIF, ToolId.AUDIO_CONVERT, ToolId.AUDIO_COMPRESS, ToolId.AUDIO_TRIM) -> "FFmpeg LGPL"
-                        tool in setOf(ToolId.PDF_COMPRESS, ToolId.PDF_MERGE, ToolId.PDF_SPLIT, ToolId.PDF_ROTATE, ToolId.PDF_SECURITY) -> "Lossless PDFBox"
-                        else -> null
-                    }
-                    AdaptiveTile(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { onSelectTool(tool) },
-                        contentDesc = "${tool.title}. ${tool.description}"
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CategoryIconBadge(tool.category, toolIcon(tool))
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(tool.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    if (badgeText != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(AdaptiveRadius.pill))
-                                                .background(c.surface2)
-                                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(badgeText, style = AdaptiveType.label, color = c.ink2, maxLines = 1)
+                item(key = "grp_${category.name}") {
+                    AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
+                        tools.forEachIndexed { idx, tool ->
+                            if (idx > 0) {
+                                androidx.compose.material3.HorizontalDivider(color = c.hairline, thickness = 1.dp)
+                            }
+                            val pinned = tool in pinnedTools
+                            val badgeText = if (!showTech) null else when {
+                                tool == ToolId.VIDEO_COMPRESS && caps?.hasHwH264 == true -> "HW Media3"
+                                tool in setOf(ToolId.VIDEO_TO_GIF, ToolId.AUDIO_CONVERT, ToolId.AUDIO_COMPRESS, ToolId.AUDIO_TRIM) -> "FFmpeg LGPL"
+                                tool in setOf(ToolId.PDF_COMPRESS, ToolId.PDF_MERGE, ToolId.PDF_SPLIT, ToolId.PDF_ROTATE, ToolId.PDF_SECURITY) -> "PDFBox"
+                                else -> null
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectTool(tool) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .semantics {
+                                        contentDescription = "${tool.title}. ${tool.description}"
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                CategoryIconBadge(tool.category, toolIcon(tool))
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(tool.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        if (badgeText != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                                                    .background(c.surface2)
+                                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(badgeText, style = AdaptiveType.label, color = c.ink2, maxLines = 1)
+                                            }
                                         }
                                     }
+                                    Text(tool.description, style = AdaptiveType.label, color = c.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
-                                Text(tool.description, style = AdaptiveType.label, color = c.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(AdaptiveSpace.minTouch)
-                                    .clip(CircleShape)
-                                    .background(if (pinned) c.accentSoft else c.surface2)
-                                    .clickable { onTogglePin(tool) }
-                                    .semantics {
-                                        role = Role.Switch
-                                        contentDescription = if (pinned) "Unpin ${tool.title}" else "Pin ${tool.title} to Home"
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = AdaptiveIcons.Pin,
-                                    contentDescription = null,
-                                    tint = if (pinned) c.accent else c.ink3,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(AdaptiveSpace.minTouch)
+                                        .clip(CircleShape)
+                                        .background(if (pinned) c.accentSoft else c.surface2)
+                                        .clickable { onTogglePin(tool) }
+                                        .semantics {
+                                            role = Role.Switch
+                                            contentDescription = if (pinned) "Unpin ${tool.title}" else "Pin ${tool.title} to Home"
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = AdaptiveIcons.Pin,
+                                        contentDescription = null,
+                                        tint = if (pinned) c.accent else c.ink3,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }

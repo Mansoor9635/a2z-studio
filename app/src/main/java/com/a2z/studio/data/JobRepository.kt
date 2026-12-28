@@ -133,9 +133,7 @@ class JobRepository(
             val pwd = volatilePasswords.remove(id)
 
             val isHeavy = config.toolId.category in setOf(FileCategory.VIDEO, FileCategory.IMAGE)
-            val semaphore = if (isHeavy) concurrency.heavySemaphore else concurrency.ioSemaphore
-
-            semaphore.withPermit {
+            suspend fun runWork() {
                 val startMs = System.currentTimeMillis()
                 db.jobDao().upsert(
                     entity.copy(status = JobStatus.RUNNING.name, statusMessage = "Starting...", progress = 0.02f)
@@ -181,7 +179,9 @@ class JobRepository(
                             etaSeconds = 0,
                             totalOutputBytes = outcome.totalOutputBytes,
                             statusMessage = outcome.errorMessage.ifBlank {
-                                "${Formatters.bytes(outcome.totalOutputBytes)} (${Formatters.deltaBadge(entity.totalInputBytes, outcome.totalOutputBytes)})"
+                                if (config.toolId == ToolId.ARCHIVE_EXTRACT) "${outcome.outputs.size} file(s) extracted"
+                                else if (config.toolId == ToolId.CHECKSUM_HASH) "Verification ready"
+                                else "${Formatters.bytes(outcome.totalOutputBytes)} (${Formatters.deltaBadge(entity.totalInputBytes, outcome.totalOutputBytes)})"
                             },
                             errorKind = outcome.errorKind.name,
                             errorNextStep = outcome.errorNextStep,
@@ -198,7 +198,7 @@ class JobRepository(
                             status = JobStatus.CANCELLED.name,
                             statusMessage = "Cancelled · original untouched",
                             errorKind = UiErrorKind.CANCELLED.name,
-                            errorNextStep = "Tap Retry to restart with the same settings."
+                            errorNextStep = "Tap Retry to run again."
                         )
                     )
                 } finally {
@@ -206,6 +206,8 @@ class JobRepository(
                     volatilePasswords.remove(id)
                 }
             }
+            if (isHeavy) concurrency.withHeavyPermit { runWork() }
+            else concurrency.ioSemaphore.withPermit { runWork() }
         }
         activeJobs[id] = job
     }

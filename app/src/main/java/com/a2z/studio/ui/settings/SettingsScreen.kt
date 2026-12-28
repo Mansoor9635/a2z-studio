@@ -2,6 +2,9 @@ package com.a2z.studio.ui.settings
 
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,13 +58,17 @@ fun SettingsScreen(
     onMaxParallelChange: (Int) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
+    onShowTechnicalChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val c = AdaptiveTheme.colors
-    val caps by androidx.compose.runtime.produceState<com.a2z.studio.model.CodecCapabilities?>(null) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            CapabilityRegistry.inspect()
+    // Only load FFmpeg/MediaCodec diagnostics when user explicitly enables technical details!
+    val caps by androidx.compose.runtime.produceState<com.a2z.studio.model.CodecCapabilities?>(null, prefs.showTechnicalDetails) {
+        if (prefs.showTechnicalDetails) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                CapabilityRegistry.inspect()
+            }
         }
     }
     var cacheBytes by remember { mutableLongStateOf(SafeFileStore.stagingSizeBytes(context)) }
@@ -139,15 +146,26 @@ fun SettingsScreen(
                 AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         ToggleRow(
-                            title = "Strip GPS & EXIF by default",
-                            subtitle = "Protect location metadata on converted files",
+                            title = "Remove location & photo info",
+                            subtitle = "Protect privacy when saving or sharing files",
                             checked = prefs.stripExifDefault,
                             onChecked = onStripExifChange
                         )
                         HorizontalDivider(color = c.hairline)
-                        Text("Parallel heavy jobs", style = AdaptiveType.bodyStrong, color = c.ink)
+                        ToggleRow(
+                            title = "Show technical details",
+                            subtitle = "Hidden by default. Shows codecs, engines & diagnostics.",
+                            checked = prefs.showTechnicalDetails,
+                            onChecked = onShowTechnicalChange
+                        )
+                        HorizontalDivider(color = c.hairline)
+                        Text("Background speed", style = AdaptiveType.bodyStrong, color = c.ink)
                         Text(
-                            "Device status: ${deviceStatus.availableRamMb} MB free RAM · ${deviceStatus.thermalStatusLabel}",
+                            if (prefs.showTechnicalDetails) {
+                                "Device: ${deviceStatus.availableRamMb} MB free RAM · ${deviceStatus.thermalStatusLabel}"
+                            } else {
+                                "Auto adjusts to keep your phone smooth and cool"
+                            },
                             style = AdaptiveType.tabular,
                             color = c.ink3
                         )
@@ -211,20 +229,28 @@ fun SettingsScreen(
                 }
             }
 
-            item { Text("ON-DEVICE CODECS", style = AdaptiveType.section, color = c.ink3) }
             item {
-                AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CodecRow("HW H.264 encoder", caps?.hasHwH264 == true)
-                        CodecRow("HW HEVC encoder", caps?.hasHwHevc == true)
-                        CodecRow("HW VP9 encoder", caps?.hasHwVp9 == true)
-                        CodecRow("HW AAC encoder", caps?.hasHwAac == true)
-                        CodecRow(caps?.ffmpegSummary ?: "Loading FFmpeg LGPL\u2026", caps?.ffmpegAvailable == true)
+                AnimatedVisibility(
+                    visible = prefs.showTechnicalDetails,
+                    enter = expandVertically(),
+                    exit = shrinkVertically()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)) {
+                        Text("CODECS & ENGINES (ADVANCED)", style = AdaptiveType.section, color = c.ink3)
+                        AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CodecRow("HW H.264 encoder", caps?.hasHwH264 == true)
+                                CodecRow("HW HEVC encoder", caps?.hasHwHevc == true)
+                                CodecRow("HW VP9 encoder", caps?.hasHwVp9 == true)
+                                CodecRow("HW AAC encoder", caps?.hasHwAac == true)
+                                CodecRow(caps?.ffmpegSummary ?: "Checking media engine\u2026", caps?.ffmpegAvailable == true)
+                            }
+                        }
                     }
                 }
             }
 
-            item { Text("PRIVACY & LICENSES", style = AdaptiveType.section, color = c.ink3) }
+            item { Text("PRIVACY & ABOUT", style = AdaptiveType.section, color = c.ink3) }
             item {
                 AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -233,16 +259,18 @@ fun SettingsScreen(
                             Text("100% on-device processing", style = AdaptiveType.bodyStrong, color = c.ink)
                         }
                         Text(
-                            "Zero uploads, zero ads, zero tracking, zero broad storage permissions. Originals are never overwritten without asking.",
+                            "Your files never leave your phone. No accounts, no ads, no tracking, and originals are never overwritten without asking.",
                             style = AdaptiveType.label,
                             color = c.ink2
                         )
-                        HorizontalDivider(color = c.hairline, modifier = Modifier.padding(vertical = 4.dp))
-                        Text(
-                            "Open-source engines: Media3 Transformer (Apache 2.0), FFmpegKit Maintained (LGPL v3.0 — MP3/FLAC/OGG/GIF/MKV), PDFBox-Android (Apache 2.0), Apache Commons Compress & XZ.",
-                            style = AdaptiveType.label,
-                            color = c.ink3
-                        )
+                        if (prefs.showTechnicalDetails) {
+                            HorizontalDivider(color = c.hairline, modifier = Modifier.padding(vertical = 4.dp))
+                            Text(
+                                "Open-source engines: Media3 Transformer (Apache 2.0), FFmpegKit Maintained (LGPL v3.0), PDFBox-Android (Apache 2.0), Apache Commons Compress & XZ.",
+                                style = AdaptiveType.label,
+                                color = c.ink3
+                            )
+                        }
                     }
                 }
             }

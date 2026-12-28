@@ -42,18 +42,27 @@ object ImageProcessor {
         val uri = Uri.parse(input.uriString)
         onProgress(0.15f, "Decoding ${input.displayName}")
 
+        val isLowRam = runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            am.isLowRamDevice || mi.totalMem <= 4_400L * 1024L * 1024L
+        }.getOrDefault(false)
+
+        val defaultCap = if (isLowRam) 2560 else 4096
         val maxEdge = config.advanced.maxWidthOrEdge ?: when (config.toolId) {
             ToolId.IMAGE_COMPRESS -> when (config.preset) {
                 SmartPreset.SMALLEST -> 1280
-                SmartPreset.BALANCED -> 2048
-                SmartPreset.BEST_QUALITY -> 4096
-                SmartPreset.TARGET_SIZE -> 2400
+                SmartPreset.BALANCED -> if (isLowRam) 1600 else 2048
+                SmartPreset.BEST_QUALITY -> defaultCap
+                SmartPreset.TARGET_SIZE -> if (isLowRam) 1920 else 2400
             }
             ToolId.IMAGE_RESIZE -> 1920
-            else -> 4096
+            else -> defaultCap
         }
 
-        val decoded = decodeSampled(context, uri, maxEdge)
+        val preferRgb565 = isLowRam && config.outputFormat == OutputFormat.JPG
+        val decoded = decodeSampled(context, uri, maxEdge, preferRgb565)
             ?: throw CorruptFileException("Could not decode image data from ${input.displayName}.")
 
         val orientation = readExifRotation(context, uri)
@@ -204,7 +213,7 @@ object ImageProcessor {
         )
     }
 
-    private fun decodeSampled(context: Context, uri: Uri, maxEdge: Int): Bitmap? {
+    private fun decodeSampled(context: Context, uri: Uri, maxEdge: Int, preferRgb565: Boolean = false): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, bounds)
@@ -216,7 +225,8 @@ object ImageProcessor {
         }
         val decodeOpts = BitmapFactory.Options().apply {
             inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
+            // RGB_565 halves peak RAM on low-end phones for opaque JPEG exports.
+            inPreferredConfig = if (preferRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
         }
         return context.contentResolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, decodeOpts)

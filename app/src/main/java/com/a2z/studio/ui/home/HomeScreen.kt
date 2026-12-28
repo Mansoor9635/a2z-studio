@@ -66,9 +66,13 @@ fun HomeScreen(
     onEditPins: () -> Unit
 ) {
     val c = AdaptiveTheme.colors
-    val caps by androidx.compose.runtime.produceState<com.a2z.studio.model.CodecCapabilities?>(null) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            CapabilityRegistry.inspect()
+    val showTech = AdaptiveTheme.showTechnicalDetails
+    // Avoid loading FFmpeg native libs on Home startup unless user enables technical details.
+    val caps by androidx.compose.runtime.produceState<com.a2z.studio.model.CodecCapabilities?>(null, showTech) {
+        if (showTech) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                CapabilityRegistry.inspect()
+            }
         }
     }
     val finished = recentJobs.filter {
@@ -116,7 +120,7 @@ fun HomeScreen(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = if (caps?.ffmpegAvailable == true) "On-device · HW Media3 + FFmpeg LGPL" else "On-device converter & compressor",
+                        text = if (showTech && caps?.ffmpegAvailable == true) "HW Media3 + FFmpeg LGPL · On-device" else "Private, on-device file tools",
                         style = AdaptiveType.label,
                         color = c.ink3,
                         maxLines = 1,
@@ -267,7 +271,7 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 CategoryIconBadge(lead.category, toolIcon(lead))
-                                if (lead.category.name == "VIDEO" && caps?.hasHwH264 == true) {
+                                if (showTech && lead.category.name == "VIDEO" && caps?.hasHwH264 == true) {
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(AdaptiveRadius.pill))
@@ -395,6 +399,7 @@ fun HomeScreen(
                                 ) {
                                     Text(badgeLabel, style = AdaptiveType.tabular.copy(fontWeight = FontWeight.SemiBold), color = badgeInk)
                                 }
+                                Icon(AdaptiveIcons.ChevronRight, null, tint = c.ink3, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -444,12 +449,12 @@ private fun CompactPinnedTile(tool: ToolId, modifier: Modifier = Modifier, onCli
 private fun InlinePinnedTile(tool: ToolId, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = AdaptiveTheme.colors
     val subtitle = when (tool) {
-        ToolId.VIDEO_EXTRACT_AUDIO -> "M4A · MP3 · OGG"
-        ToolId.ARCHIVE_CREATE -> "Create · Extract"
+        ToolId.VIDEO_EXTRACT_AUDIO -> "MP3 · M4A · More"
+        ToolId.ARCHIVE_CREATE -> "Zip · Unzip"
         ToolId.IMAGE_COMPRESS -> "JPG · WebP · PNG"
-        ToolId.VIDEO_TO_GIF -> "Palette GIF"
-        ToolId.PDF_COMPRESS -> "Lossless PDF"
-        ToolId.CHECKSUM_HASH -> "SHA-256 · MD5"
+        ToolId.VIDEO_TO_GIF -> "Smooth GIF"
+        ToolId.PDF_COMPRESS -> "Smaller PDF"
+        ToolId.CHECKSUM_HASH -> "File check"
         else -> tool.category.label
     }
     val label = when (tool) {

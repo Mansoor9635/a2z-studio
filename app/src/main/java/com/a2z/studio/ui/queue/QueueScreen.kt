@@ -53,6 +53,7 @@ fun QueueScreen(
     onClearCompleted: () -> Unit
 ) {
     val c = AdaptiveTheme.colors
+    val showTech = AdaptiveTheme.showTechnicalDetails
     val active = jobs.filter { it.status == JobStatus.RUNNING || it.status == JobStatus.QUEUED }
     val attention = jobs.filter { it.status == JobStatus.FAILED || it.status == JobStatus.CANCELLED || it.status == JobStatus.PARTIAL_FAILURE }
     val completed = jobs.filter { it.status == JobStatus.COMPLETED || it.status == JobStatus.OUTPUT_LARGER }
@@ -79,7 +80,11 @@ fun QueueScreen(
                 Column {
                     Text("Queue", style = AdaptiveType.display, color = c.ink)
                     Text(
-                        "${active.size} active · up to ${deviceStatus.maxHeavyConcurrency} heavy job(s) · ${deviceStatus.thermalStatusLabel}",
+                        if (showTech) {
+                            "${active.size} active · up to ${deviceStatus.maxHeavyConcurrency} heavy job(s) · ${deviceStatus.thermalStatusLabel}"
+                        } else {
+                            if (active.isEmpty()) "Ready for files" else "${active.size} in progress"
+                        },
                         style = AdaptiveType.tabular,
                         color = c.ink3
                     )
@@ -103,8 +108,12 @@ fun QueueScreen(
                 StateCallout(
                     tone = CalloutTone.WARN,
                     icon = AdaptiveIcons.Thermometer,
-                    title = if (deviceStatus.isThermallyThrottled) "Thermal safeguard active" else "Memory-aware mode",
-                    message = "Parallel encodes are limited to 1 job (${deviceStatus.availableRamMb} MB free RAM · ${deviceStatus.thermalStatusLabel}) to keep your device smooth."
+                    title = if (deviceStatus.isThermallyThrottled) "Keeping your phone cool" else "Smooth background mode",
+                    message = if (showTech) {
+                        "Parallel encodes limited to 1 job (${deviceStatus.availableRamMb} MB free RAM · ${deviceStatus.thermalStatusLabel})."
+                    } else {
+                        "Processing one file at a time to keep your phone responsive and cool."
+                    }
                 )
             }
         }

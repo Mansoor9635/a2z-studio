@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.delay
 
 /**
  * Limits parallel heavy jobs based on device RAM and real thermal status.
@@ -27,8 +29,36 @@ class ConcurrencyController(private val context: Context) {
 
     private var userParallelCap: Int = 0 // 0 = Auto
 
-    val heavySemaphore: Semaphore = Semaphore(2)
-    val ioSemaphore: Semaphore = Semaphore(3)
+    private val heavyActive = java.util.concurrent.atomic.AtomicInteger(0)
+    val ioSemaphore: Semaphore = Semaphore(2)
+
+    /** Dynamically limits heavy encodes to 1 on low-RAM/older/hot phones, 2 max otherwise. */
+    suspend fun <T> withHeavyPermit(block: suspend () -> T): T {
+        while (true) {
+            val limit = recommendedMaxHeavy().coerceAtLeast(1)
+            val current = heavyActive.get()
+            if (current < limit && heavyActive.compareAndSet(current, current + 1)) {
+                return try {
+                    block()
+                } finally {
+                    heavyActive.decrementAndGet()
+                }
+            }
+            delay(180L)
+        }
+    }
+
+    fun isLowEndDevice(): Boolean = refresh().isLowRamDevice
+
+    fun recommendedFfmpegThreads(): Int {
+        val status = refresh()
+        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(2)
+        return when {
+            status.isThermallyThrottled || status.isLowRamDevice || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> 2
+            cores >= 8 -> 4
+            else -> 2
+        }
+    }
 
     init {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -55,7 +85,8 @@ class ConcurrencyController(private val context: Context) {
         activityManager.getMemoryInfo(memInfo)
         val totalMb = memInfo.totalMem / (1024L * 1024L)
         val availMb = memInfo.availMem / (1024L * 1024L)
-        val lowRam = activityManager.isLowRamDevice || totalMb <= 4200L || availMb < 900L
+        val lowRam = activityManager.isLowRamDevice || totalMb <= 4200L || availMb < 900L ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.P
 
         val (thermalLabel, throttled) = when (thermalStatus) {
             PowerManager.THERMAL_STATUS_NONE -> "Cool" to false

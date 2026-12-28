@@ -77,7 +77,8 @@ class MainActivity : ComponentActivity() {
                 themeMode = prefs.themeMode,
                 dynamicColor = prefs.dynamicColor,
                 reducedMotionOverride = prefs.reducedMotionOverride,
-                hapticsEnabled = prefs.hapticsEnabled
+                hapticsEnabled = prefs.hapticsEnabled,
+                showTechnicalDetails = prefs.showTechnicalDetails
             ) {
                 A2ZRoot(
                     container = container,
@@ -374,6 +375,7 @@ private fun A2ZRoot(
                     onMaxParallelChange = { v -> scope.launch { container.prefs.setMaxParallel(v) } },
                     onHapticsChange = { v -> scope.launch { container.prefs.setHaptics(v) } },
                     onReducedMotionChange = { v -> scope.launch { container.prefs.setReducedMotion(v) } },
+                    onShowTechnicalChange = { v -> scope.launch { container.prefs.setShowTechnicalDetails(v) } },
                     onBack = { navController.popBackStack() }
                 )
             }

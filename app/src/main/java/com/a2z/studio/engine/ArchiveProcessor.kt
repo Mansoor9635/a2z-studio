@@ -32,6 +32,13 @@ import kotlin.coroutines.coroutineContext
 object ArchiveProcessor {
     private const val MAX_EXTRACTED_BYTES = 2L * 1024L * 1024L * 1024L // 2 GB zip-bomb guard
 
+    private fun ioBufferSize(context: Context): Int {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        return if (am.isLowRamDevice || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+            64 * 1024
+        } else 128 * 1024
+    }
+
     suspend fun createArchive(
         context: Context,
         files: List<InputFileInfo>,
@@ -42,7 +49,7 @@ object ArchiveProcessor {
         val staged = SafeFileStore.newTempFile(context, "arc", fmt.ext)
         val totalBytes = files.sumOf { it.sizeBytes.coerceAtLeast(1L) }.coerceAtLeast(1L)
         var written = 0L
-        val buf = ByteArray(128 * 1024)
+        val buf = ByteArray(ioBufferSize(context))
 
         when (fmt) {
             OutputFormat.TAR_GZ, OutputFormat.TAR_XZ -> {
@@ -112,7 +119,7 @@ object ArchiveProcessor {
     ): List<OutputItem> = withContext(Dispatchers.IO) {
         val extDir = File(SafeFileStore.stagingDir(context), "ext_${System.nanoTime()}").apply { mkdirs() }
         val outputs = mutableListOf<OutputItem>()
-        val buf = ByteArray(128 * 1024)
+        val buf = ByteArray(ioBufferSize(context))
         var totalExtracted = 0L
 
         fun copyBounded(readFn: (ByteArray) -> Int, dest: File) {
@@ -226,7 +233,7 @@ object ArchiveProcessor {
     ): OutputItem = withContext(Dispatchers.IO) {
         val algo = config.advanced.hashAlgorithm.ifBlank { "SHA-256" }
         val md = MessageDigest.getInstance(algo)
-        val buf = ByteArray(128 * 1024)
+        val buf = ByteArray(ioBufferSize(context))
         var read = 0L
         val total = input.sizeBytes.coerceAtLeast(1L)
 

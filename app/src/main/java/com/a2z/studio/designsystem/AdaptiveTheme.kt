@@ -25,6 +25,7 @@ import com.a2z.studio.model.ThemeMode
 val LocalAdaptiveColors = staticCompositionLocalOf { LightAdaptiveColors }
 val LocalReducedMotion = staticCompositionLocalOf { false }
 val LocalHapticsEnabled = staticCompositionLocalOf { true }
+val LocalShowTechnicalDetails = staticCompositionLocalOf { false }
 
 object AdaptiveTheme {
     val colors: AdaptiveColors
@@ -41,6 +42,11 @@ object AdaptiveTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalHapticsEnabled.current
+
+    val showTechnicalDetails: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalShowTechnicalDetails.current
 }
 
 fun AdaptiveColors.categoryPalette(category: FileCategory): CategoryPalette = when (category) {
@@ -57,6 +63,7 @@ fun A2ZStudioTheme(
     dynamicColor: Boolean = false,
     reducedMotionOverride: Boolean = false,
     hapticsEnabled: Boolean = true,
+    showTechnicalDetails: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -137,7 +144,8 @@ fun A2ZStudioTheme(
     CompositionLocalProvider(
         LocalAdaptiveColors provides colors,
         LocalReducedMotion provides reducedMotion,
-        LocalHapticsEnabled provides hapticsEnabled
+        LocalHapticsEnabled provides hapticsEnabled,
+        LocalShowTechnicalDetails provides showTechnicalDetails
     ) {
         MaterialTheme(
             colorScheme = materialScheme,

@@ -36,68 +36,74 @@ enum class ToolId(
     val requiresMultiple: Boolean = false
 ) {
     // Image
-    IMAGE_COMPRESS("Compress Image", "Compress", FileCategory.IMAGE, "Shrink JPG, PNG, WebP, or HEIC while keeping crisp detail."),
-    IMAGE_CONVERT("Convert Image", "Convert", FileCategory.IMAGE, "Switch between JPG, PNG, and WebP (lossy or lossless)."),
-    IMAGE_RESIZE("Resize / Crop", "Resize", FileCategory.IMAGE, "Scale by max edge, percentage, or square/16:9 crop."),
-    IMAGE_TRANSFORM("Rotate & Strip EXIF", "Rotate", FileCategory.IMAGE, "Rotate/flip pixels and remove GPS or camera metadata."),
-    IMAGES_TO_PDF("Images to PDF", "To PDF", FileCategory.IMAGE, "Combine photos into a single clean PDF document.", supportsBatch = true),
+    IMAGE_COMPRESS("Compress Image", "Compress", FileCategory.IMAGE, "Shrink photos while keeping them sharp and clear."),
+    IMAGE_CONVERT("Convert Image", "Convert", FileCategory.IMAGE, "Switch between JPG, PNG, and WebP formats."),
+    IMAGE_RESIZE("Resize / Crop", "Resize", FileCategory.IMAGE, "Change dimensions or crop to square, portrait, or wide."),
+    IMAGE_TRANSFORM("Rotate & Strip Info", "Rotate", FileCategory.IMAGE, "Rotate or flip photos and remove location details."),
+    IMAGES_TO_PDF("Images to PDF", "To PDF", FileCategory.IMAGE, "Combine photos into one clean PDF document.", supportsBatch = true),
 
     // Video
-    VIDEO_COMPRESS("Compress Video", "Compress", FileCategory.VIDEO, "HW-accelerated MP4 compression with live size estimate."),
-    VIDEO_CONVERT("Convert Video", "Convert", FileCategory.VIDEO, "Convert to MP4 (H.264/HEVC), MKV, or WebM."),
-    VIDEO_TRIM("Trim / Mute Video", "Trim", FileCategory.VIDEO, "Cut start/end range and optionally remove audio.", supportsBatch = false),
-    VIDEO_EXTRACT_AUDIO("Extract Audio", "Audio", FileCategory.VIDEO, "Pull M4A, MP3, FLAC, OGG, or Opus from any video."),
-    VIDEO_TO_GIF("Video to GIF", "To GIF", FileCategory.VIDEO, "Create palette-tuned animated GIFs via FFmpeg.", supportsBatch = false),
-    VIDEO_FRAME_GRAB("Grab Frame", "Frame", FileCategory.VIDEO, "Export a sharp PNG or JPG frame at any timestamp.", supportsBatch = false),
+    VIDEO_COMPRESS("Compress Video", "Compress", FileCategory.VIDEO, "Make videos smaller for sharing and saving space."),
+    VIDEO_CONVERT("Convert Video", "Convert", FileCategory.VIDEO, "Save videos as MP4, MKV, or WebM."),
+    VIDEO_TRIM("Trim / Mute Video", "Trim", FileCategory.VIDEO, "Shorten clips or remove their sound.", supportsBatch = false),
+    VIDEO_EXTRACT_AUDIO("Extract Audio", "Audio", FileCategory.VIDEO, "Save the audio track as MP3, M4A, or more."),
+    VIDEO_TO_GIF("Video to GIF", "To GIF", FileCategory.VIDEO, "Turn short clips into smooth animated GIFs.", supportsBatch = false),
+    VIDEO_FRAME_GRAB("Grab Frame", "Frame", FileCategory.VIDEO, "Save any moment from a video as a photo.", supportsBatch = false),
 
     // Audio
-    AUDIO_COMPRESS("Compress Audio", "Compress", FileCategory.AUDIO, "Reduce bitrate cleanly across MP3, M4A, OGG, and Opus."),
-    AUDIO_CONVERT("Convert Audio", "Convert", FileCategory.AUDIO, "Convert MP3, M4A, FLAC, OGG, Opus, and WAV via FFmpeg."),
-    AUDIO_TRIM("Trim Audio", "Trim", FileCategory.AUDIO, "Cut start/end timestamps with clean fade options.", supportsBatch = false),
+    AUDIO_COMPRESS("Compress Audio", "Compress", FileCategory.AUDIO, "Make audio files smaller for easy sharing."),
+    AUDIO_CONVERT("Convert Audio", "Convert", FileCategory.AUDIO, "Convert between MP3, M4A, FLAC, OGG, and WAV."),
+    AUDIO_TRIM("Trim Audio", "Trim", FileCategory.AUDIO, "Keep just the part of an audio clip you need.", supportsBatch = false),
 
     // Documents
-    PDF_COMPRESS("Compress PDF", "Compress", FileCategory.DOCUMENT, "Deflate PDF streams losslessly or downsample heavy pages."),
-    PDF_MERGE("PDF Merge", "Merge", FileCategory.DOCUMENT, "Combine multiple PDFs losslessly without rasterizing text.", supportsBatch = true, requiresMultiple = true),
-    PDF_SPLIT("Split / Extract PDF", "Split", FileCategory.DOCUMENT, "Extract page ranges or split every page into separate PDFs.", supportsBatch = false),
-    PDF_ROTATE("Rotate / Reorder PDF", "Rotate", FileCategory.DOCUMENT, "Rotate pages 90/180/270 degrees or strip PDF metadata."),
-    PDF_TO_IMAGES("PDF to Images", "To Images", FileCategory.DOCUMENT, "Render PDF pages to PNG, JPG, or WebP at chosen DPI.", supportsBatch = false),
-    PDF_SECURITY("Lock / Unlock PDF", "Security", FileCategory.DOCUMENT, "Remove password protection or encrypt a PDF in memory.", supportsBatch = false),
-    TEXT_UTILITY("Text / JSON Utility", "Text", FileCategory.DOCUMENT, "Format/minify JSON, clean UTF-8 lines, or export TXT to PDF."),
+    PDF_COMPRESS("Compress PDF", "Compress", FileCategory.DOCUMENT, "Shrink PDF file size while keeping text crisp."),
+    PDF_MERGE("PDF Merge", "Merge", FileCategory.DOCUMENT, "Combine multiple PDFs into one file.", supportsBatch = true, requiresMultiple = true),
+    PDF_SPLIT("Split / Extract PDF", "Split", FileCategory.DOCUMENT, "Pull out specific pages or split every page.", supportsBatch = false),
+    PDF_ROTATE("Rotate PDF", "Rotate", FileCategory.DOCUMENT, "Fix sideways or upside-down PDF pages."),
+    PDF_TO_IMAGES("PDF to Images", "To Images", FileCategory.DOCUMENT, "Save PDF pages as sharp photos.", supportsBatch = false),
+    PDF_SECURITY("Lock / Unlock PDF", "Security", FileCategory.DOCUMENT, "Add or remove a password on a PDF.", supportsBatch = false),
+    TEXT_UTILITY("Text / JSON Utility", "Text", FileCategory.DOCUMENT, "Tidy text or JSON files, or save text as PDF."),
 
     // Archives & Utilities
-    ARCHIVE_CREATE("Create Archive", "Archive", FileCategory.ARCHIVE, "Bundle files into ZIP, TAR.GZ, or TAR.XZ safely.", supportsBatch = true),
-    ARCHIVE_EXTRACT("Extract Archive", "Extract", FileCategory.ARCHIVE, "Unpack ZIP, TAR, GZ, BZ2, XZ, and 7z with Zip Slip guard.", supportsBatch = false),
-    CHECKSUM_HASH("Checksum / Inspect", "Checksum", FileCategory.ARCHIVE, "Compute SHA-256, SHA-1, or MD5 and inspect file metadata.")
+    ARCHIVE_CREATE("Create Archive", "Archive", FileCategory.ARCHIVE, "Pack multiple files into one ZIP or archive.", supportsBatch = true),
+    ARCHIVE_EXTRACT("Extract Archive", "Extract", FileCategory.ARCHIVE, "Unpack ZIP, TAR, GZ, BZ2, XZ, and 7z safely.", supportsBatch = false),
+    CHECKSUM_HASH("Verify / Inspect", "Verify", FileCategory.ARCHIVE, "Check file fingerprint and details.")
 }
 
 @Serializable
-enum class OutputFormat(val ext: String, val label: String, val mime: String, val usesFfmpeg: Boolean = false) {
+enum class OutputFormat(
+    val ext: String,
+    val label: String,
+    val mime: String,
+    val usesFfmpeg: Boolean = false,
+    val simpleLabel: String = ext.uppercase()
+) {
     // Images
-    JPG("jpg", "JPG", "image/jpeg"),
-    PNG("png", "PNG", "image/png"),
-    WEBP("webp", "WebP", "image/webp"),
+    JPG("jpg", "JPG", "image/jpeg", simpleLabel = "JPG"),
+    PNG("png", "PNG", "image/png", simpleLabel = "PNG"),
+    WEBP("webp", "WebP", "image/webp", simpleLabel = "WebP"),
     // Video
-    MP4_H264("mp4", "MP4 · H.264", "video/mp4", usesFfmpeg = false),
-    MP4_HEVC("mp4", "MP4 · HEVC", "video/mp4", usesFfmpeg = false),
-    MKV("mkv", "MKV · FFmpeg", "video/x-matroska", usesFfmpeg = true),
-    WEBM("webm", "WebM · VP9/VP8", "video/webm", usesFfmpeg = true),
-    GIF("gif", "GIF · Animated", "image/gif", usesFfmpeg = true),
+    MP4_H264("mp4", "MP4 · H.264", "video/mp4", usesFfmpeg = false, simpleLabel = "MP4"),
+    MP4_HEVC("mp4", "MP4 · HEVC", "video/mp4", usesFfmpeg = false, simpleLabel = "MP4 (Smaller)"),
+    MKV("mkv", "MKV · FFmpeg", "video/x-matroska", usesFfmpeg = true, simpleLabel = "MKV"),
+    WEBM("webm", "WebM · VP9/VP8", "video/webm", usesFfmpeg = true, simpleLabel = "WebM"),
+    GIF("gif", "GIF · Animated", "image/gif", usesFfmpeg = true, simpleLabel = "GIF"),
     // Audio
-    M4A("m4a", "M4A · AAC", "audio/mp4", usesFfmpeg = false),
-    MP3("mp3", "MP3 · LAME", "audio/mpeg", usesFfmpeg = true),
-    FLAC("flac", "FLAC · Lossless", "audio/flac", usesFfmpeg = true),
-    OGG("ogg", "OGG · Vorbis", "audio/ogg", usesFfmpeg = true),
-    OPUS("opus", "Opus · WebM/Ogg", "audio/ogg", usesFfmpeg = true),
-    WAV("wav", "WAV · PCM", "audio/wav", usesFfmpeg = true),
+    M4A("m4a", "M4A · AAC", "audio/mp4", usesFfmpeg = false, simpleLabel = "M4A"),
+    MP3("mp3", "MP3 · LAME", "audio/mpeg", usesFfmpeg = true, simpleLabel = "MP3"),
+    FLAC("flac", "FLAC · Lossless", "audio/flac", usesFfmpeg = true, simpleLabel = "FLAC"),
+    OGG("ogg", "OGG · Vorbis", "audio/ogg", usesFfmpeg = true, simpleLabel = "OGG"),
+    OPUS("opus", "Opus · WebM/Ogg", "audio/ogg", usesFfmpeg = true, simpleLabel = "Opus"),
+    WAV("wav", "WAV · PCM", "audio/wav", usesFfmpeg = true, simpleLabel = "WAV"),
     // Documents
-    PDF("pdf", "PDF", "application/pdf"),
-    TXT("txt", "TXT · UTF-8", "text/plain"),
-    JSON("json", "JSON", "application/json"),
+    PDF("pdf", "PDF", "application/pdf", simpleLabel = "PDF"),
+    TXT("txt", "TXT · UTF-8", "text/plain", simpleLabel = "Text"),
+    JSON("json", "JSON", "application/json", simpleLabel = "JSON"),
     // Archives
-    ZIP("zip", "ZIP", "application/zip"),
-    TAR_GZ("tar.gz", "TAR.GZ", "application/gzip"),
-    TAR_XZ("tar.xz", "TAR.XZ", "application/x-xz"),
-    HASH("txt", "Hash Report", "text/plain")
+    ZIP("zip", "ZIP", "application/zip", simpleLabel = "ZIP"),
+    TAR_GZ("tar.gz", "TAR.GZ", "application/gzip", simpleLabel = "TAR.GZ"),
+    TAR_XZ("tar.xz", "TAR.XZ", "application/x-xz", simpleLabel = "TAR.XZ"),
+    HASH("txt", "Hash Report", "text/plain", simpleLabel = "Report")
 }
 
 @Serializable

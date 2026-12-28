@@ -77,6 +77,7 @@ fun ResultScreen(
 ) {
     val context = LocalContext.current
     val c = AdaptiveTheme.colors
+    val showTech = AdaptiveTheme.showTechnicalDetails
     var showRenameDialog by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var showPasswordDialog by remember { mutableStateOf(false) }
@@ -98,6 +99,20 @@ fun ResultScreen(
     }
 
     val leadOut = job.outputs.firstOrNull()
+    val saveAsLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument(leadOut?.mimeType ?: "*/*")
+    ) { destUri ->
+        if (destUri != null && leadOut != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(destUri)?.use { out ->
+                    File(leadOut.filePath).inputStream().use { inp -> inp.copyTo(out) }
+                }
+                Toast.makeText(context, "Saved copy", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "Could not save copy to that folder", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     val isLarger = job.status == JobStatus.OUTPUT_LARGER
     val isPartial = job.status == JobStatus.PARTIAL_FAILURE
     val isFailed = job.status == JobStatus.FAILED
@@ -260,7 +275,7 @@ fun ResultScreen(
                                         Box(Modifier.fillMaxHeight().fillMaxWidth(job.totalInputBytes / maxSize).clip(RoundedCornerShape(AdaptiveRadius.pill)).background(c.ink3.copy(alpha = 0.45f)))
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("Output (${job.outputFormat.label})", style = AdaptiveType.labelStrong, color = c.ink)
+                                        Text("Output (${if (showTech) job.outputFormat.label else job.outputFormat.simpleLabel})", style = AdaptiveType.labelStrong, color = c.ink)
                                         Text(Formatters.bytes(job.totalOutputBytes), style = AdaptiveType.tabular.copy(fontWeight = FontWeight.SemiBold), color = if (isLarger) c.warn else c.ok)
                                     }
                                     Box(Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(AdaptiveRadius.pill)).background(c.surface3)) {
@@ -298,11 +313,12 @@ fun ResultScreen(
                                     leadOut.mimeType,
                                     job.category
                                 )
-                                Toast.makeText(
-                                    context,
-                                    if (saved != null) "Saved to ${SafeFileStore.OUTPUT_FOLDER} folder" else "Saved inside app outputs",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                if (saved != null) {
+                                    Toast.makeText(context, "Saved to ${SafeFileStore.OUTPUT_FOLDER} folder", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    // Universal fallback for Android 8-9 (API 26-28) without storage permissions
+                                    saveAsLauncher.launch(leadOut.displayName)
+                                }
                             }
                             SecondaryActionTile(
                                 icon = AdaptiveIcons.Edit,
@@ -349,8 +365,10 @@ fun ResultScreen(
                         AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 LedgerRow("File", leadOut.displayName)
-                                LedgerRow("Details", leadOut.extraSummary.ifBlank { job.outputFormat.label })
-                                LedgerRow("Engine", if (job.isHardwareAccelerated) "Hardware accelerated" else job.engineLabel.ifBlank { "On-device" })
+                                LedgerRow("Format", if (showTech) leadOut.extraSummary.ifBlank { job.outputFormat.label } else job.outputFormat.simpleLabel)
+                                if (showTech) {
+                                    LedgerRow("Engine", if (job.isHardwareAccelerated) "Hardware accelerated" else job.engineLabel.ifBlank { "On-device" })
+                                }
                                 LedgerRow("Outputs", "${job.outputs.size} file(s)")
                                 LedgerRow("Original", "Kept untouched", valueColor = c.ok)
                             }

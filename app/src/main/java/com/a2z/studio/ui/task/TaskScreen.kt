@@ -102,6 +102,7 @@ fun TaskScreen(
     val context = LocalContext.current
     val c = AdaptiveTheme.colors
     val reduced = AdaptiveTheme.reducedMotion
+    val showTech = AdaptiveTheme.showTechnicalDetails
 
     val lead = files.firstOrNull()
     val applicable = remember(lead?.category, files.size, initialTool) {
@@ -393,12 +394,18 @@ fun TaskScreen(
                                     }
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Icon(AdaptiveIcons.Bolt, null, tint = c.ink2, modifier = Modifier.size(14.dp))
-                                        Text(estimate.engineBadge, style = AdaptiveType.labelStrong, color = c.ink2)
+                                    if (showTech) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Icon(AdaptiveIcons.Bolt, null, tint = c.ink2, modifier = Modifier.size(14.dp))
+                                            Text(estimate.engineBadge, style = AdaptiveType.labelStrong, color = c.ink2)
+                                        }
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(estimate.summary, style = AdaptiveType.tabular, color = c.ink3)
+                                    } else {
+                                        Text("On-device", style = AdaptiveType.labelStrong, color = c.ink2)
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(selectedFormat.simpleLabel, style = AdaptiveType.tabular, color = c.ink3)
                                     }
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(estimate.summary, style = AdaptiveType.tabular, color = c.ink3)
                                 }
                             }
                         }
@@ -510,7 +517,11 @@ fun TaskScreen(
                                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(fmt.label, style = AdaptiveType.labelStrong, color = if (on) c.accent else c.ink)
+                                            Text(
+                                                if (showTech) fmt.label else fmt.simpleLabel,
+                                                style = AdaptiveType.labelStrong,
+                                                color = if (on) c.accent else c.ink
+                                            )
                                         }
                                     }
                                 }
@@ -625,7 +636,24 @@ private fun PresetTile(preset: SmartPreset, selected: Boolean, modifier: Modifie
         contentDesc = "${preset.label}, ${preset.subtitle}"
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(preset.label, style = AdaptiveType.bodyStrong, color = c.ink, maxLines = 1)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(preset.label, style = AdaptiveType.bodyStrong, color = c.ink, maxLines = 1, modifier = Modifier.weight(1f))
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(c.accent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(AdaptiveIcons.Check, null, tint = c.accentInk, modifier = Modifier.size(12.dp))
+                    }
+                }
+            }
             Text(preset.subtitle, style = AdaptiveType.label, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -645,8 +673,8 @@ private fun AdvancedControlsPanel(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("Strip GPS & metadata", style = AdaptiveType.bodyStrong, color = c.ink)
-            Text("Remove location and device tags", style = AdaptiveType.label, color = c.ink3)
+            Text("Remove location & photo details", style = AdaptiveType.bodyStrong, color = c.ink)
+            Text("Keep private info out of saved copies", style = AdaptiveType.label, color = c.ink3)
         }
         Switch(checked = advanced.stripMetadata, onCheckedChange = { onChange(advanced.copy(stripMetadata = it)) })
     }
