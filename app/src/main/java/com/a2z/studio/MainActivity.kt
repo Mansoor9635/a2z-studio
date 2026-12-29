@@ -12,15 +12,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -232,27 +227,39 @@ private fun A2ZRoot(
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route ?: DockTab.HOME.route
     val dockRoutes = remember { DockTab.entries.map { it.route }.toSet() }
-    val showDock = currentRoute in dockRoutes
     val activeQueueCount = remember(jobs) {
         jobs.count { it.status == com.a2z.studio.model.JobStatus.RUNNING || it.status == com.a2z.studio.model.JobStatus.QUEUED }
     }
     val reducedMotion = com.a2z.studio.designsystem.AdaptiveTheme.reducedMotion
     val canvasColor = com.a2z.studio.designsystem.AdaptiveTheme.colors.canvas
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
-    // Opaque GPU slide transitions eliminate the full-screen alpha snapshot/jitter on Back.
-    val pushEnter: () -> EnterTransition = {
+    val safePopBack: () -> Unit = {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+        if (navController.previousBackStackEntry != null) {
+            navController.popBackStack()
+        }
+    }
+
+    val onSelectTab: (DockTab) -> Unit = { tab ->
+        if (currentRoute != tab.route) {
+            navController.navigate(tab.route) {
+                popUpTo(DockTab.HOME.route) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
+    // Single-layer opaque GPU slides: underlying screen stays anchored at x=0 (zero alpha
+    // snapshot layers, zero dual-layer jitter, zero dock pop-in race on push/pop).
+    val pushSlideIn: () -> EnterTransition = {
         if (reducedMotion) EnterTransition.None
         else slideInHorizontally(AdaptiveMotion.navSlideSpec(false, AdaptiveMotion.NAV_PUSH_MS)) { it }
     }
-    val pushExit: () -> ExitTransition = {
-        if (reducedMotion) ExitTransition.None
-        else slideOutHorizontally(AdaptiveMotion.navSlideSpec(false, AdaptiveMotion.NAV_PUSH_MS)) { -it / 5 }
-    }
-    val popEnter: () -> EnterTransition = {
-        if (reducedMotion) EnterTransition.None
-        else slideInHorizontally(AdaptiveMotion.navSlideSpec(false, AdaptiveMotion.NAV_POP_MS)) { -it / 5 }
-    }
-    val popExit: () -> ExitTransition = {
+    val popSlideOut: () -> ExitTransition = {
         if (reducedMotion) ExitTransition.None
         else slideOutHorizontally(AdaptiveMotion.navSlideSpec(false, AdaptiveMotion.NAV_POP_MS)) { it }
     }
@@ -264,71 +271,81 @@ private fun A2ZRoot(
             enterTransition = {
                 val target = targetState.destination.route
                 val source = initialState.destination.route
-                if (target in dockRoutes && source in dockRoutes) EnterTransition.None else pushEnter()
+                if (target in dockRoutes && source in dockRoutes) EnterTransition.None else pushSlideIn()
             },
-            exitTransition = {
-                val target = targetState.destination.route
-                val source = initialState.destination.route
-                if (target in dockRoutes && source in dockRoutes) ExitTransition.None else pushExit()
-            },
-            popEnterTransition = {
-                val target = targetState.destination.route
-                val source = initialState.destination.route
-                if (target in dockRoutes && source in dockRoutes) EnterTransition.None else popEnter()
-            },
+            exitTransition = { ExitTransition.None },
+            popEnterTransition = { EnterTransition.None },
             popExitTransition = {
                 val target = targetState.destination.route
                 val source = initialState.destination.route
-                if (target in dockRoutes && source in dockRoutes) ExitTransition.None else popExit()
-            }
+                if (target in dockRoutes && source in dockRoutes) ExitTransition.None else popSlideOut()
+            },
+            predictivePopEnterTransition = { EnterTransition.None },
+            predictivePopExitTransition = { popSlideOut() }
         ) {
             composable(DockTab.HOME.route) {
-                HomeScreen(
-                    pinnedTools = prefs.pinnedTools,
-                    recentJobs = jobs,
-                    onPickFiles = {
-                        stagedTool = null; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
-                        openDocsLauncher.launch(arrayOf("*/*"))
-                    },
-                    onPickGallery = {
-                        stagedTool = null; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
-                        galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                    },
-                    onOpenSearchTools = { navController.navigate(DockTab.TOOLS.route) { launchSingleTop = true } },
-                    onOpenTool = { tool ->
-                        stagedTool = tool; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
-                        selectedFiles = emptyList()
-                        currentTaskJobId = null
-                        navController.navigate("task")
-                    },
-                    onOpenResult = { id -> navController.navigate("result/$id") },
-                    onOpenSettings = { navController.navigate("settings") },
-                    onEditPins = { navController.navigate(DockTab.TOOLS.route) { launchSingleTop = true } }
-                )
+                Box(modifier = Modifier.fillMaxSize().background(canvasColor)) {
+                    HomeScreen(
+                        pinnedTools = prefs.pinnedTools,
+                        recentJobs = jobs,
+                        onPickFiles = {
+                            stagedTool = null; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
+                            openDocsLauncher.launch(arrayOf("*/*"))
+                        },
+                        onPickGallery = {
+                            stagedTool = null; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
+                            galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                        },
+                        onOpenSearchTools = { onSelectTab(DockTab.TOOLS) },
+                        onOpenTool = { tool ->
+                            stagedTool = tool; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
+                            selectedFiles = emptyList()
+                            currentTaskJobId = null
+                            navController.navigate("task") { launchSingleTop = true }
+                        },
+                        onOpenResult = { id -> navController.navigate("result/$id") { launchSingleTop = true } },
+                        onOpenSettings = { navController.navigate("settings") { launchSingleTop = true } },
+                        onEditPins = { onSelectTab(DockTab.TOOLS) }
+                    )
+                    FrostedGlassDock(
+                        activeRoute = DockTab.HOME.route,
+                        activeQueueCount = activeQueueCount,
+                        onSelect = onSelectTab,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
             }
 
             composable(DockTab.TOOLS.route) {
-                AllToolsScreen(
-                    pinnedTools = prefs.pinnedTools,
-                    savedPresets = savedPresets,
-                    onSelectTool = { tool ->
-                        stagedTool = tool; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
-                        selectedFiles = emptyList()
-                        currentTaskJobId = null
-                        navController.navigate("task")
-                    },
-                    onApplySavedPreset = { sp ->
-                        stagedTool = sp.toolId
-                        stagedPreset = sp.preset
-                        stagedFormat = sp.outputFormat
-                        stagedAdvanced = sp.advanced
-                        selectedFiles = emptyList()
-                        currentTaskJobId = null
-                        navController.navigate("task")
-                    },
-                    onDeletePreset = { id -> scope.launch { container.jobs.deletePreset(id) } },
-                    onTogglePin = { tool -> scope.launch { container.prefs.togglePin(tool) } }
-                )
+                Box(modifier = Modifier.fillMaxSize().background(canvasColor)) {
+                    AllToolsScreen(
+                        pinnedTools = prefs.pinnedTools,
+                        savedPresets = savedPresets,
+                        onSelectTool = { tool ->
+                            stagedTool = tool; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
+                            selectedFiles = emptyList()
+                            currentTaskJobId = null
+                            navController.navigate("task") { launchSingleTop = true }
+                        },
+                        onApplySavedPreset = { sp ->
+                            stagedTool = sp.toolId
+                            stagedPreset = sp.preset
+                            stagedFormat = sp.outputFormat
+                            stagedAdvanced = sp.advanced
+                            selectedFiles = emptyList()
+                            currentTaskJobId = null
+                            navController.navigate("task") { launchSingleTop = true }
+                        },
+                        onDeletePreset = { id -> scope.launch { container.jobs.deletePreset(id) } },
+                        onTogglePin = { tool -> scope.launch { container.prefs.togglePin(tool) } }
+                    )
+                    FrostedGlassDock(
+                        activeRoute = DockTab.TOOLS.route,
+                        activeQueueCount = activeQueueCount,
+                        onSelect = onSelectTab,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
             }
 
             composable("task") {
@@ -386,22 +403,30 @@ private fun A2ZRoot(
                         }
                     },
                     onOpenQueue = {
-                        navController.navigate(DockTab.QUEUE.route) { launchSingleTop = true }
+                        onSelectTab(DockTab.QUEUE)
                     },
-                    onBack = { navController.popBackStack() }
+                    onBack = safePopBack
                 )
             }
 
             composable(DockTab.QUEUE.route) {
-                QueueScreen(
-                    jobs = jobs,
-                    deviceStatus = deviceStatus,
-                    onCancel = { id -> container.jobs.cancel(id) },
-                    onRetry = { id -> container.jobs.retry(id) },
-                    onOpenResult = { id -> navController.navigate("result/$id") },
-                    onPickFiles = { openDocsLauncher.launch(arrayOf("*/*")) },
-                    onClearCompleted = { scope.launch { container.jobs.clearFinished() } }
-                )
+                Box(modifier = Modifier.fillMaxSize().background(canvasColor)) {
+                    QueueScreen(
+                        jobs = jobs,
+                        deviceStatus = deviceStatus,
+                        onCancel = { id -> container.jobs.cancel(id) },
+                        onRetry = { id -> container.jobs.retry(id) },
+                        onOpenResult = { id -> navController.navigate("result/$id") { launchSingleTop = true } },
+                        onPickFiles = { openDocsLauncher.launch(arrayOf("*/*")) },
+                        onClearCompleted = { scope.launch { container.jobs.clearFinished() } }
+                    )
+                    FrostedGlassDock(
+                        activeRoute = DockTab.QUEUE.route,
+                        activeQueueCount = activeQueueCount,
+                        onSelect = onSelectTab,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
             }
 
             composable(
@@ -412,12 +437,12 @@ private fun A2ZRoot(
                 val job = jobs.firstOrNull { it.id == jobId }
                 ResultScreen(
                     job = job,
-                    onBack = { navController.popBackStack() },
+                    onBack = safePopBack,
                     onRetry = { id, pwd -> container.jobs.retry(id, pwd) },
                     onRetryFailed = { id ->
                         scope.launch {
                             container.jobs.retryFailedItems(id)?.let {
-                                navController.navigate(DockTab.QUEUE.route) { launchSingleTop = true }
+                                onSelectTab(DockTab.QUEUE)
                             }
                         }
                     },
@@ -431,13 +456,21 @@ private fun A2ZRoot(
             }
 
             composable(DockTab.HISTORY.route) {
-                HistoryScreen(
-                    jobs = jobs,
-                    onOpenResult = { id -> navController.navigate("result/$id") },
-                    onDeleteJob = { id -> scope.launch { container.jobs.deleteHistory(id) } },
-                    onClearAll = { scope.launch { container.jobs.clearFinished() } },
-                    onPickFiles = { openDocsLauncher.launch(arrayOf("*/*")) }
-                )
+                Box(modifier = Modifier.fillMaxSize().background(canvasColor)) {
+                    HistoryScreen(
+                        jobs = jobs,
+                        onOpenResult = { id -> navController.navigate("result/$id") { launchSingleTop = true } },
+                        onDeleteJob = { id -> scope.launch { container.jobs.deleteHistory(id) } },
+                        onClearAll = { scope.launch { container.jobs.clearFinished() } },
+                        onPickFiles = { openDocsLauncher.launch(arrayOf("*/*")) }
+                    )
+                    FrostedGlassDock(
+                        activeRoute = DockTab.HISTORY.route,
+                        activeQueueCount = activeQueueCount,
+                        onSelect = onSelectTab,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
             }
 
             composable("settings") {
@@ -451,28 +484,9 @@ private fun A2ZRoot(
                     onHapticsChange = { v -> scope.launch { container.prefs.setHaptics(v) } },
                     onReducedMotionChange = { v -> scope.launch { container.prefs.setReducedMotion(v) } },
                     onShowTechnicalChange = { v -> scope.launch { container.prefs.setShowTechnicalDetails(v) } },
-                    onBack = { navController.popBackStack() }
+                    onBack = safePopBack
                 )
             }
-        }
-
-        AnimatedVisibility(
-            visible = showDock,
-            enter = if (reducedMotion) EnterTransition.None else slideInVertically(AdaptiveMotion.navSlideSpec(false, 200)) { it } + fadeIn(AdaptiveMotion.adaptiveTween(false, 160)),
-            exit = if (reducedMotion) ExitTransition.None else slideOutVertically(AdaptiveMotion.navSlideSpec(false, 180)) { it } + fadeOut(AdaptiveMotion.adaptiveTween(false, 120)),
-            modifier = Modifier.align(Alignment.BottomCenter)
-        ) {
-            FrostedGlassDock(
-                activeRoute = currentRoute,
-                activeQueueCount = activeQueueCount,
-                onSelect = { tab ->
-                    navController.navigate(tab.route) {
-                        popUpTo(DockTab.HOME.route) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                }
-            )
         }
     }
 }

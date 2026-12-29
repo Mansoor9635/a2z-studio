@@ -176,9 +176,9 @@ object AdaptiveType {
 object AdaptiveMotion {
     const val FAST_MS = 140
     const val STANDARD_MS = 220
-    const val NAV_PUSH_MS = 260
-    const val NAV_POP_MS = 240
-    const val MORPH_MS = 250
+    const val NAV_PUSH_MS = 220
+    const val NAV_POP_MS = 190
+    const val MORPH_MS = 240
 
     /** Flagship decelerating ease for 60/90/120/144Hz GPU slide transitions. */
     val FluidEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
