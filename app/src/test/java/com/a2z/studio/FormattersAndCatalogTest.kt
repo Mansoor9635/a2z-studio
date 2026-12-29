@@ -46,4 +46,14 @@ class FormattersAndCatalogTest {
         val temp = File(System.getProperty("java.io.tmpdir"), "a2z_test_zip")
         SafeFileStore.safeZipEntryFile(temp, "../../evil.sh")
     }
+
+    @Test
+    fun appUpdaterComparesSemanticVersionsCorrectly() {
+        assertTrue(com.a2z.studio.engine.AppUpdater.isNewerVersion("v1.0.4", "1.0.3"))
+        assertTrue(com.a2z.studio.engine.AppUpdater.isNewerVersion("v1.0.4", "1.0.3-debug"))
+        assertTrue(com.a2z.studio.engine.AppUpdater.isNewerVersion("v1.1.0", "1.0.9"))
+        assertTrue(com.a2z.studio.engine.AppUpdater.isNewerVersion("v2.0.0", "1.9.9"))
+        assertEquals(false, com.a2z.studio.engine.AppUpdater.isNewerVersion("v1.0.3", "1.0.3"))
+        assertEquals(false, com.a2z.studio.engine.AppUpdater.isNewerVersion("v1.0.2", "1.0.3"))
+    }
 }

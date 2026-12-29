@@ -443,4 +443,15 @@ object AdaptiveIcons {
             }
         }
     }
+
+    val Download: ImageVector by lazy {
+        icon("Download") {
+            stroke {
+                moveTo(4f, 16f); lineTo(4f, 19f); quadTo(4f, 20.5f, 5.5f, 20.5f)
+                lineTo(18.5f, 20.5f); quadTo(20f, 20.5f, 20f, 19f); lineTo(20f, 16f)
+                moveTo(12f, 4f); lineTo(12f, 15f)
+                moveTo(7.5f, 10.5f); lineTo(12f, 15f); lineTo(16.5f, 10.5f)
+            }
+        }
+    }
 }

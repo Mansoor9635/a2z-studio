@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,7 +61,9 @@ import com.a2z.studio.ui.components.AdaptiveTile
 import com.a2z.studio.ui.components.BeforeAfterSlider
 import com.a2z.studio.ui.components.CalloutTone
 import com.a2z.studio.ui.components.FrostedBottomActionSheet
+import com.a2z.studio.ui.components.LocalToastController
 import com.a2z.studio.ui.components.StateCallout
+import com.a2z.studio.ui.components.ToastTone
 import com.a2z.studio.ui.components.TopScreenBar
 import java.io.File
 
@@ -77,6 +78,7 @@ fun ResultScreen(
     onUpdateOutputs: (String, List<OutputItem>) -> Unit
 ) {
     val context = LocalContext.current
+    val toast = LocalToastController.current
     val c = AdaptiveTheme.colors
     val showTech = AdaptiveTheme.showTechnicalDetails
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -108,9 +110,9 @@ fun ResultScreen(
                 context.contentResolver.openOutputStream(destUri)?.use { out ->
                     File(leadOut.filePath).inputStream().use { inp -> inp.copyTo(out) }
                 }
-                Toast.makeText(context, "Saved copy", Toast.LENGTH_SHORT).show()
+                toast.show("Saved copy", ToastTone.SUCCESS)
             }.onFailure {
-                Toast.makeText(context, "Could not save copy to that folder", Toast.LENGTH_SHORT).show()
+                toast.show("Could not save copy to that folder", ToastTone.ERROR)
             }
         }
     }
@@ -327,7 +329,7 @@ fun ResultScreen(
                                     job.category
                                 )
                                 if (saved != null) {
-                                    Toast.makeText(context, "Saved to ${SafeFileStore.OUTPUT_FOLDER} folder", Toast.LENGTH_SHORT).show()
+                                    toast.show("Saved to ${SafeFileStore.OUTPUT_FOLDER} folder", ToastTone.SUCCESS)
                                 } else {
                                     // Universal fallback for Android 8-9 (API 26-28) without storage permissions
                                     saveAsLauncher.launch(leadOut.displayName)
@@ -359,7 +361,7 @@ fun ResultScreen(
                         AdaptiveTile(modifier = Modifier.fillMaxWidth(), onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("Checksum", digest))
-                            Toast.makeText(context, "Checksum copied", Toast.LENGTH_SHORT).show()
+                            toast.show("Checksum copied", ToastTone.SUCCESS)
                         }) {
                             Row(modifier = Modifier.padding(AdaptiveSpace.lg), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(AdaptiveIcons.Copy, null, tint = c.accent, modifier = Modifier.size(20.dp))
@@ -502,7 +504,7 @@ fun ResultScreen(
                         }
                         onUpdateOutputs(job.id, updated)
                     } else {
-                        Toast.makeText(context, "Could not rename (name exists or invalid)", Toast.LENGTH_SHORT).show()
+                        toast.show("Name already exists or invalid", ToastTone.WARN)
                     }
                     showRenameDialog = false
                 }) { Text("Rename") }
@@ -551,11 +553,10 @@ fun ResultScreen(
                     val deleted = runCatching {
                         context.contentResolver.delete(Uri.parse(leadOut.originalUri), null, null) > 0
                     }.getOrDefault(false)
-                    Toast.makeText(
-                        context,
-                        if (deleted) "Original removed" else "Android protected the original — remove it from your Files or Gallery app.",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    toast.show(
+                        if (deleted) "Original removed" else "Android protected the original — remove it from Files or Gallery.",
+                        if (deleted) ToastTone.SUCCESS else ToastTone.INFO
+                    )
                 }) { Text("Delete") }
             },
             dismissButton = {
@@ -620,5 +621,4 @@ private fun openOutput(context: Context, item: OutputItem) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     runCatching { context.startActivity(Intent.createChooser(intent, "Open with")) }
-        .onFailure { Toast.makeText(context, "No app installed to open ${item.mimeType}", Toast.LENGTH_SHORT).show() }
 }

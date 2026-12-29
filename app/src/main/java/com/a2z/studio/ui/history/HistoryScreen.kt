@@ -47,6 +47,7 @@ import com.a2z.studio.model.JobStatus
 import com.a2z.studio.ui.components.AdaptiveTile
 import com.a2z.studio.ui.components.CalloutTone
 import com.a2z.studio.ui.components.CategoryIconBadge
+import com.a2z.studio.ui.components.ExpandingSearchBar
 import com.a2z.studio.ui.components.StateCallout
 import com.a2z.studio.ui.components.toolIcon
 
@@ -114,28 +115,10 @@ fun HistoryScreen(
         }
 
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .sizeIn(minHeight = AdaptiveSpace.minTouch)
-                    .clip(RoundedCornerShape(AdaptiveRadius.control))
-                    .background(c.surface2)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(AdaptiveIcons.Search, null, tint = c.ink3, modifier = Modifier.size(18.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text("Search past conversions\u2026", style = AdaptiveType.body, color = c.ink3)
-                    BasicTextField(
-                        state = queryState,
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        textStyle = AdaptiveType.body.copy(color = c.ink),
-                        cursorBrush = SolidColor(c.accent),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
+            ExpandingSearchBar(
+                state = queryState,
+                placeholder = "Search past conversions\u2026"
+            )
         }
 
         item {

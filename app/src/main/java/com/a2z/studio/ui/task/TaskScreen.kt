@@ -80,14 +80,17 @@ import com.a2z.studio.model.OutputFormat
 import com.a2z.studio.model.SmartPreset
 import com.a2z.studio.model.TaskConfig
 import com.a2z.studio.model.ToolId
+import com.a2z.studio.ui.components.AdaptiveSwitch
 import com.a2z.studio.ui.components.AdaptiveTile
 import com.a2z.studio.ui.components.CalloutTone
 import com.a2z.studio.ui.components.CategoryIconBadge
 import com.a2z.studio.ui.components.FrostedBottomActionSheet
 import com.a2z.studio.ui.components.MorphCtaState
 import com.a2z.studio.ui.components.MorphingActionButton
+import com.a2z.studio.ui.components.SkeletonBlock
 import com.a2z.studio.ui.components.StateCallout
 import com.a2z.studio.ui.components.TopScreenBar
+import com.a2z.studio.ui.components.rememberSkeletonAlpha
 import com.a2z.studio.ui.components.toolIcon
 
 @Composable
@@ -232,15 +235,51 @@ fun TaskScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)
             ) {
-                // Loading / Inspecting state
+                // Loading / Inspecting Skeleton Handoff (mirrors exact layout so content glides in cleanly)
                 if (isInspecting) {
                     item {
-                        StateCallout(
-                            tone = CalloutTone.NEUTRAL,
-                            icon = AdaptiveIcons.Refresh,
-                            title = "Inspecting files\u2026",
-                            message = "Checking magic bytes, codec streams, and available storage on device."
-                        )
+                        val skelAlpha = rememberSkeletonAlpha()
+                        Column(verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)) {
+                            AdaptiveTile(modifier = Modifier.fillMaxWidth(), cornerRadius = AdaptiveRadius.tileLg) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    SkeletonBlock(modifier = Modifier.size(52.dp), height = 52.dp, cornerRadius = 14.dp, alpha = skelAlpha)
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        SkeletonBlock(modifier = Modifier.fillMaxWidth(0.65f), height = 15.dp, alpha = skelAlpha)
+                                        SkeletonBlock(modifier = Modifier.fillMaxWidth(0.42f), height = 12.dp, alpha = skelAlpha)
+                                    }
+                                    SkeletonBlock(modifier = Modifier.width(62.dp), height = 34.dp, cornerRadius = AdaptiveRadius.pill, alpha = skelAlpha)
+                                }
+                            }
+                            SkeletonBlock(modifier = Modifier.fillMaxWidth(), height = 46.dp, cornerRadius = AdaptiveRadius.control, alpha = skelAlpha)
+                            AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(AdaptiveSpace.lg),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        SkeletonBlock(modifier = Modifier.width(96.dp), height = 16.dp, cornerRadius = 6.dp, alpha = skelAlpha)
+                                        SkeletonBlock(modifier = Modifier.width(140.dp), height = 26.dp, alpha = skelAlpha)
+                                    }
+                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        SkeletonBlock(modifier = Modifier.width(68.dp), height = 12.dp, alpha = skelAlpha)
+                                        SkeletonBlock(modifier = Modifier.width(48.dp), height = 12.dp, alpha = skelAlpha)
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.md), modifier = Modifier.fillMaxWidth()) {
+                                SkeletonBlock(modifier = Modifier.weight(1f), height = 76.dp, cornerRadius = AdaptiveRadius.tile, alpha = skelAlpha)
+                                SkeletonBlock(modifier = Modifier.weight(1f), height = 76.dp, cornerRadius = AdaptiveRadius.tile, alpha = skelAlpha)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.md), modifier = Modifier.fillMaxWidth()) {
+                                SkeletonBlock(modifier = Modifier.weight(1f), height = 76.dp, cornerRadius = AdaptiveRadius.tile, alpha = skelAlpha)
+                                SkeletonBlock(modifier = Modifier.weight(1f), height = 76.dp, cornerRadius = AdaptiveRadius.tile, alpha = skelAlpha)
+                            }
+                        }
                     }
                 } else if (files.isEmpty()) {
                     item {
@@ -317,7 +356,7 @@ fun TaskScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text("Apply settings to all ${files.size} files", style = AdaptiveType.labelStrong, color = c.ink2)
-                                        Switch(checked = applyToAllBatch, onCheckedChange = { applyToAllBatch = it })
+                                        AdaptiveSwitch(checked = applyToAllBatch, onCheckedChange = { applyToAllBatch = it }, contentDesc = "Apply settings to all files")
                                     }
                                     Row(
                                         modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -870,7 +909,7 @@ private fun AdvancedControlsPanel(
             Text("Remove location & photo details", style = AdaptiveType.bodyStrong, color = c.ink)
             Text("Keep private info out of saved copies", style = AdaptiveType.label, color = c.ink3)
         }
-        Switch(checked = advanced.stripMetadata, onCheckedChange = { onChange(advanced.copy(stripMetadata = it)) })
+        AdaptiveSwitch(checked = advanced.stripMetadata, onCheckedChange = { onChange(advanced.copy(stripMetadata = it)) }, contentDesc = "Remove location and photo details")
     }
 
     OutlinedTextField(
@@ -895,13 +934,13 @@ private fun AdvancedControlsPanel(
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Flip horizontally", style = AdaptiveType.body, color = c.ink)
-                Switch(checked = advanced.flipHorizontal, onCheckedChange = { onChange(advanced.copy(flipHorizontal = it)) })
+                AdaptiveSwitch(checked = advanced.flipHorizontal, onCheckedChange = { onChange(advanced.copy(flipHorizontal = it)) }, contentDesc = "Flip horizontally")
             }
         }
         ToolId.VIDEO_COMPRESS, ToolId.VIDEO_CONVERT, ToolId.VIDEO_TRIM -> {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Mute audio track", style = AdaptiveType.body, color = c.ink)
-                Switch(checked = advanced.muteAudio, onCheckedChange = { onChange(advanced.copy(muteAudio = it)) })
+                AdaptiveSwitch(checked = advanced.muteAudio, onCheckedChange = { onChange(advanced.copy(muteAudio = it)) }, contentDesc = "Mute audio track")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 listOf(null to "Auto Res", 720 to "720p", 1080 to "1080p", 2160 to "4K").forEach { (valPx, lbl) ->
@@ -932,7 +971,7 @@ private fun AdvancedControlsPanel(
                     Text("Downsample embedded images", style = AdaptiveType.body, color = c.ink)
                     Text("Smaller file, slight photo compression", style = AdaptiveType.label, color = c.ink3)
                 }
-                Switch(checked = advanced.pdfDownsample, onCheckedChange = { onChange(advanced.copy(pdfDownsample = it)) })
+                AdaptiveSwitch(checked = advanced.pdfDownsample, onCheckedChange = { onChange(advanced.copy(pdfDownsample = it)) }, contentDesc = "Downsample embedded images")
             }
         }
         ToolId.PDF_SPLIT -> {
@@ -945,7 +984,7 @@ private fun AdvancedControlsPanel(
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Split every page into its own PDF", style = AdaptiveType.body, color = c.ink)
-                Switch(checked = advanced.splitEveryPage, onCheckedChange = { onChange(advanced.copy(splitEveryPage = it)) })
+                AdaptiveSwitch(checked = advanced.splitEveryPage, onCheckedChange = { onChange(advanced.copy(splitEveryPage = it)) }, contentDesc = "Split every page")
             }
         }
         ToolId.PDF_ROTATE -> {

@@ -2,9 +2,15 @@ package com.a2z.studio.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,6 +22,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -32,6 +39,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -204,11 +212,13 @@ fun FrostedGlassDock(
     activeRoute: String,
     activeQueueCount: Int,
     onSelect: (DockTab) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    glideIndexProvider: () -> Float = { DockTab.entries.indexOfFirst { it.route == activeRoute }.coerceAtLeast(0).toFloat() }
 ) {
     val c = AdaptiveTheme.colors
     val haptics = LocalHapticFeedback.current
     val hapticsOn = AdaptiveTheme.hapticsEnabled
+    val tabs = DockTab.entries
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -230,95 +240,106 @@ fun FrostedGlassDock(
             border = BorderStroke(1.dp, c.glassRim),
             shadowElevation = if (c.isDark) 8.dp else 4.dp
         ) {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
             ) {
-            DockTab.entries.forEach { tab ->
-                val selected = activeRoute == tab.route
-                val tint by animateColorAsState(
-                    targetValue = if (selected) c.accent else c.ink2,
-                    animationSpec = AdaptiveMotion.adaptiveTween(AdaptiveTheme.reducedMotion, AdaptiveMotion.FAST_MS),
-                    label = "dockTint"
-                )
-                val pillBg by animateColorAsState(
-                    targetValue = if (selected) c.accentSoft else Color.Transparent,
-                    animationSpec = AdaptiveMotion.adaptiveTween(AdaptiveTheme.reducedMotion, AdaptiveMotion.FAST_MS),
-                    label = "dockBg"
-                )
-                val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.08f else 1f,
-                    animationSpec = AdaptiveMotion.adaptiveSpring(AdaptiveTheme.reducedMotion),
-                    label = "dockIconScale"
-                )
-                val interaction = remember { MutableInteractionSource() }
+                val tabWidthPx = constraints.maxWidth.toFloat() / tabs.size
+                val tabWidthDp = maxWidth / tabs.size
+
+                // Single gliding capsule pill read in layout phase only (zero recompositions per frame!)
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .sizeIn(minHeight = AdaptiveSpace.minTouch)
-                        .pressScale(interaction, 0.94f)
+                        .offset { IntOffset((tabWidthPx * glideIndexProvider().coerceIn(0f, tabs.lastIndex.toFloat())).roundToInt(), 0) }
+                        .width(tabWidthDp)
+                        .height(50.dp)
                         .clip(RoundedCornerShape(AdaptiveRadius.pill))
-                        .background(pillBg)
-                        .clickable(
-                            interactionSource = interaction,
-                            indication = null
-                        ) {
-                            if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelect(tab)
-                        }
-                        .semantics {
-                            role = Role.Tab
-                            contentDescription = if (tab == DockTab.QUEUE && activeQueueCount > 0) {
-                                "${tab.label}, $activeQueueCount active"
-                            } else tab.label
-                        },
-                    contentAlignment = Alignment.Center
+                        .background(c.accentSoft)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = null,
-                                tint = tint,
-                                modifier = Modifier.size(19.dp).graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                }
-                            )
-                            if (tab == DockTab.QUEUE && activeQueueCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 8.dp, y = (-5).dp)
-                                        .sizeIn(minWidth = 16.dp, minHeight = 16.dp)
-                                        .clip(CircleShape)
-                                        .background(c.accent)
-                                        .padding(horizontal = 4.dp),
-                                    contentAlignment = Alignment.Center
+                    tabs.forEach { tab ->
+                        val selected = activeRoute == tab.route
+                        val tint by animateColorAsState(
+                            targetValue = if (selected) c.accent else c.ink2,
+                            animationSpec = AdaptiveMotion.adaptiveTween(AdaptiveTheme.reducedMotion, AdaptiveMotion.FAST_MS),
+                            label = "dockTint"
+                        )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.1f else 1f,
+                            animationSpec = AdaptiveMotion.adaptiveSpring(AdaptiveTheme.reducedMotion),
+                            label = "dockIconScale"
+                        )
+                        val interaction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .sizeIn(minHeight = 50.dp)
+                                .pressScale(interaction, 0.94f)
+                                .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null
                                 ) {
-                                    Text(
-                                        text = if (activeQueueCount > 9) "9+" else activeQueueCount.toString(),
-                                        style = AdaptiveType.labelStrong,
-                                        color = c.accentInk
-                                    )
+                                    if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(tab)
                                 }
+                                .semantics {
+                                    role = Role.Tab
+                                    contentDescription = if (tab == DockTab.QUEUE && activeQueueCount > 0) {
+                                        "${tab.label}, $activeQueueCount active"
+                                    } else tab.label
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = null,
+                                        tint = tint,
+                                        modifier = Modifier.size(19.dp).graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        }
+                                    )
+                                    if (tab == DockTab.QUEUE && activeQueueCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .offset(x = 8.dp, y = (-5).dp)
+                                                .sizeIn(minWidth = 16.dp, minHeight = 16.dp)
+                                                .clip(CircleShape)
+                                                .background(c.accent)
+                                                .padding(horizontal = 4.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = if (activeQueueCount > 9) "9+" else activeQueueCount.toString(),
+                                                style = AdaptiveType.labelStrong,
+                                                color = c.accentInk
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = tab.label,
+                                    style = AdaptiveType.labelStrong,
+                                    color = tint,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = tab.label,
-                            style = AdaptiveType.labelStrong,
-                            color = tint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }
-        }
         }
     }
 }
@@ -380,8 +401,13 @@ fun MorphingActionButton(
 
     val corner by animateDpAsState(
         targetValue = if (state == MorphCtaState.RUNNING) 18.dp else 999.dp,
-        animationSpec = AdaptiveMotion.adaptiveSpring(reduced),
+        animationSpec = if (reduced) AdaptiveMotion.adaptiveSpring(true) else spring(dampingRatio = 0.78f, stiffness = 480f),
         label = "morphCorner"
+    )
+    val btnHeight by animateDpAsState(
+        targetValue = if (state == MorphCtaState.RUNNING) 56.dp else 54.dp,
+        animationSpec = AdaptiveMotion.adaptiveSpring(reduced),
+        label = "morphHeight"
     )
     val bg by animateColorAsState(
         targetValue = when (state) {
@@ -414,7 +440,7 @@ fun MorphingActionButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(btnHeight)
             .pressScale(interaction, 0.975f)
             .clip(shape)
             .background(bg)
@@ -446,35 +472,57 @@ fun MorphingActionButton(
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .fillMaxWidth(animProgress.coerceAtLeast(0.03f))
+                    .fillMaxWidth(animProgress.coerceAtLeast(0.04f))
                     .fillMaxHeight()
                     .background(c.accentSoft)
             )
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = AdaptiveSpace.lg)
-        ) {
-            if (state == MorphCtaState.DONE) {
-                Icon(AdaptiveIcons.Check, null, tint = fg, modifier = Modifier.size(18.dp))
-            } else if (state == MorphCtaState.ERROR) {
-                Icon(AdaptiveIcons.Alert, null, tint = fg, modifier = Modifier.size(18.dp))
-            }
-            Text(
-                text = when (state) {
-                    MorphCtaState.IDLE -> idleText
-                    MorphCtaState.RUNNING -> runningText
-                    MorphCtaState.DONE -> doneText
-                    MorphCtaState.ERROR -> "Retry"
-                },
-                style = AdaptiveType.bodyStrong.copy(fontFeatureSettings = "tnum"),
-                color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(animProgress.coerceAtLeast(0.04f))
+                    .height(3.dp)
+                    .background(c.accent)
             )
-            if (state == MorphCtaState.IDLE) {
-                Icon(AdaptiveIcons.ArrowRight, null, tint = fg, modifier = Modifier.size(17.dp))
+        }
+        AnimatedContent(
+            targetState = state,
+            transitionSpec = {
+                if (reduced) fadeIn() togetherWith fadeOut()
+                else (fadeIn() + scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = 0.72f, stiffness = 540f))) togetherWith fadeOut()
+            },
+            label = "morphContent"
+        ) { target ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                modifier = Modifier.padding(horizontal = AdaptiveSpace.lg)
+            ) {
+                when (target) {
+                    MorphCtaState.RUNNING -> CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = c.accent,
+                        trackColor = c.accentSoft,
+                        strokeWidth = 2.dp
+                    )
+                    MorphCtaState.DONE -> Icon(AdaptiveIcons.Check, null, tint = fg, modifier = Modifier.size(18.dp))
+                    MorphCtaState.ERROR -> Icon(AdaptiveIcons.Alert, null, tint = fg, modifier = Modifier.size(18.dp))
+                    MorphCtaState.IDLE -> Unit
+                }
+                Text(
+                    text = when (target) {
+                        MorphCtaState.IDLE -> idleText
+                        MorphCtaState.RUNNING -> runningText
+                        MorphCtaState.DONE -> doneText
+                        MorphCtaState.ERROR -> "Retry"
+                    },
+                    style = AdaptiveType.bodyStrong.copy(fontFeatureSettings = "tnum"),
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (target == MorphCtaState.IDLE) {
+                    Icon(AdaptiveIcons.ArrowRight, null, tint = fg, modifier = Modifier.size(17.dp))
+                }
             }
         }
     }

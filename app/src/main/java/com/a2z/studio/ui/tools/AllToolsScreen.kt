@@ -51,6 +51,7 @@ import com.a2z.studio.model.ToolId
 import com.a2z.studio.ui.components.AdaptiveTile
 import com.a2z.studio.ui.components.CalloutTone
 import com.a2z.studio.ui.components.CategoryIconBadge
+import com.a2z.studio.ui.components.ExpandingSearchBar
 import com.a2z.studio.ui.components.StateCallout
 import com.a2z.studio.ui.components.toolIcon
 
@@ -58,6 +59,8 @@ import com.a2z.studio.ui.components.toolIcon
 fun AllToolsScreen(
     pinnedTools: List<ToolId>,
     savedPresets: List<SavedPreset>,
+    autoFocusSearch: Boolean = false,
+    onAutoFocusConsumed: () -> Unit = {},
     onSelectTool: (ToolId) -> Unit,
     onApplySavedPreset: (SavedPreset) -> Unit,
     onDeletePreset: (String) -> Unit,
@@ -108,43 +111,14 @@ fun AllToolsScreen(
             }
         }
 
-        // Search input
+        // Expanding search input with animated border ring & Cancel pill
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .sizeIn(minHeight = AdaptiveSpace.minTouch)
-                    .clip(RoundedCornerShape(AdaptiveRadius.control))
-                    .background(c.surface2)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(AdaptiveIcons.Search, null, tint = c.ink3, modifier = Modifier.size(18.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text("Search compress, GIF, MKV, PDF, 7z\u2026", style = AdaptiveType.body, color = c.ink3)
-                    }
-                    BasicTextField(
-                        state = queryState,
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        textStyle = AdaptiveType.body.copy(color = c.ink),
-                        cursorBrush = SolidColor(c.accent),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (query.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .size(AdaptiveSpace.minTouch)
-                            .clip(CircleShape)
-                            .clickable { queryState.clearText() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(AdaptiveIcons.Close, "Clear search", tint = c.ink2, modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
+            ExpandingSearchBar(
+                state = queryState,
+                placeholder = "Search compress, GIF, MKV, PDF, 7z\u2026",
+                autoFocus = autoFocusSearch,
+                onAutoFocusConsumed = onAutoFocusConsumed
+            )
         }
 
         // Category Filter Chips

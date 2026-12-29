@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -14,12 +13,15 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -38,11 +41,18 @@ import androidx.navigation.navArgument
 import com.a2z.studio.data.UserPrefs
 import com.a2z.studio.designsystem.A2ZStudioTheme
 import com.a2z.studio.designsystem.AdaptiveMotion
+import com.a2z.studio.engine.AppUpdater
 import com.a2z.studio.engine.FileInspector
 import com.a2z.studio.engine.Formatters
 import com.a2z.studio.engine.SafeFileStore
 import com.a2z.studio.engine.SizeEstimator
+import com.a2z.studio.engine.UpdateState
 import com.a2z.studio.model.AdvancedOptions
+import com.a2z.studio.ui.components.AdaptiveToastController
+import com.a2z.studio.ui.components.AdaptiveToastHost
+import com.a2z.studio.ui.components.LocalToastController
+import com.a2z.studio.ui.components.ToastTone
+import kotlinx.coroutines.Job
 import com.a2z.studio.model.InputFileInfo
 import com.a2z.studio.model.OutputFormat
 import com.a2z.studio.model.SmartPreset
@@ -163,6 +173,7 @@ private fun A2ZRoot(
     val context = androidx.compose.ui.platform.LocalContext.current
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
+    val toastController = remember { AdaptiveToastController() }
 
     val jobs by container.jobs.jobs.collectAsState(initial = emptyList())
     val savedPresets by container.jobs.savedPresets.collectAsState(initial = emptyList())
@@ -176,6 +187,81 @@ private fun A2ZRoot(
     var stagedAdvanced by remember { mutableStateOf<AdvancedOptions?>(null) }
     var currentTaskJobId by remember { mutableStateOf<String?>(null) }
     var notifPrompted by remember { mutableStateOf(false) }
+    var autoFocusToolsSearch by remember { mutableStateOf(false) }
+
+    // In-app GitHub Releases updater state (strictly opt-in; never auto-phones home)
+    var updateState by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
+    var updateDownloadJob by remember { mutableStateOf<Job?>(null) }
+
+    val checkForUpdates: () -> Unit = {
+        if (updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading) {
+            updateState = UpdateState.Checking
+            scope.launch {
+                val res = AppUpdater.checkForUpdates()
+                updateState = res
+                when (res) {
+                    is UpdateState.Available -> toastController.show(
+                        "Update v${res.info.versionName} available",
+                        ToastTone.INFO
+                    )
+                    is UpdateState.UpToDate -> toastController.show(
+                        "You're on the latest version",
+                        ToastTone.SUCCESS
+                    )
+                    is UpdateState.Error -> toastController.show(res.message, ToastTone.ERROR)
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    val installReadyUpdate: () -> Unit = {
+        val ready = updateState as? UpdateState.ReadyToInstall
+        if (ready != null) {
+            val started = runCatching { AppUpdater.launchInstaller(context, ready.apkFile) }.getOrDefault(false)
+            if (!started) {
+                toastController.show(
+                    "Allow 'Install unknown apps' once, then tap Install again",
+                    ToastTone.WARN
+                )
+            }
+        }
+    }
+
+    val startUpdateDownload: () -> Unit = {
+        val avail = updateState as? UpdateState.Available
+        if (avail != null) {
+            updateDownloadJob?.cancel()
+            updateState = UpdateState.Downloading(avail.info, 0L, avail.info.assetSizeBytes)
+            updateDownloadJob = scope.launch {
+                val result = AppUpdater.downloadApk(context, avail.info) { got, total ->
+                    updateState = UpdateState.Downloading(avail.info, got, total)
+                }
+                result.onSuccess { file ->
+                    updateState = UpdateState.ReadyToInstall(avail.info, file)
+                    toastController.show(
+                        "v${avail.info.versionName} downloaded",
+                        ToastTone.SUCCESS,
+                        actionLabel = "Install",
+                        onAction = { installReadyUpdate() }
+                    )
+                }.onFailure { err ->
+                    if (err is kotlinx.coroutines.CancellationException) {
+                        updateState = UpdateState.Available(avail.info)
+                        toastController.show("Download cancelled", ToastTone.INFO)
+                    } else {
+                        updateState = UpdateState.Error(err.message ?: "Download failed.")
+                        toastController.show("Download failed", ToastTone.ERROR)
+                    }
+                }
+            }
+        }
+    }
+
+    val cancelUpdateDownload: () -> Unit = {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+    }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -235,6 +321,40 @@ private fun A2ZRoot(
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
+    // Shared gliding dock pill index owned at root so embedded per-tab docks animate seamlessly!
+    val dockGlide = remember { Animatable(0f) }
+    LaunchedEffect(currentRoute, reducedMotion) {
+        val targetIdx = DockTab.entries.indexOfFirst { it.route == currentRoute }
+        if (targetIdx >= 0) {
+            if (reducedMotion) dockGlide.snapTo(targetIdx.toFloat())
+            else dockGlide.animateTo(targetIdx.toFloat(), spring(dampingRatio = 0.80f, stiffness = 460f))
+        }
+    }
+
+    // Toast notification when a background job completes while user is on another screen.
+    val knownFinishedIds = remember { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(jobs, currentRoute) {
+        val finishedNow = jobs.filter {
+            it.status == com.a2z.studio.model.JobStatus.COMPLETED ||
+                it.status == com.a2z.studio.model.JobStatus.OUTPUT_LARGER ||
+                it.status == com.a2z.studio.model.JobStatus.PARTIAL_FAILURE
+        }
+        val prev = knownFinishedIds.value
+        val curIds = finishedNow.map { it.id }.toSet()
+        knownFinishedIds.value = curIds
+        if (prev != null && currentRoute != "task" && !currentRoute.startsWith("result/")) {
+            val newlyDone = finishedNow.firstOrNull { it.id !in prev }
+            if (newlyDone != null) {
+                toastController.show(
+                    text = "Finished ${newlyDone.title}",
+                    tone = if (newlyDone.status == com.a2z.studio.model.JobStatus.COMPLETED) ToastTone.SUCCESS else ToastTone.WARN,
+                    actionLabel = "View",
+                    onAction = { navController.navigate("result/${newlyDone.id}") { launchSingleTop = true } }
+                )
+            }
+        }
+    }
+
     val safePopBack: () -> Unit = {
         focusManager.clearFocus(force = true)
         keyboard?.hide()
@@ -268,6 +388,7 @@ private fun A2ZRoot(
         else slideOutHorizontally(slideSpec) { it }
     }
 
+    CompositionLocalProvider(LocalToastController provides toastController) {
     Box(modifier = Modifier.fillMaxSize().background(canvasColor)) {
         NavHost(
             navController = navController,
@@ -300,7 +421,10 @@ private fun A2ZRoot(
                             stagedTool = null; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
                             galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                         },
-                        onOpenSearchTools = { onSelectTab(DockTab.TOOLS) },
+                        onOpenSearchTools = {
+                            autoFocusToolsSearch = true
+                            onSelectTab(DockTab.TOOLS)
+                        },
                         onOpenTool = { tool ->
                             stagedTool = tool; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
                             selectedFiles = emptyList()
@@ -315,6 +439,7 @@ private fun A2ZRoot(
                         activeRoute = DockTab.HOME.route,
                         activeQueueCount = activeQueueCount,
                         onSelect = onSelectTab,
+                        glideIndexProvider = { dockGlide.value },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
@@ -325,6 +450,8 @@ private fun A2ZRoot(
                     AllToolsScreen(
                         pinnedTools = prefs.pinnedTools,
                         savedPresets = savedPresets,
+                        autoFocusSearch = autoFocusToolsSearch,
+                        onAutoFocusConsumed = { autoFocusToolsSearch = false },
                         onSelectTool = { tool ->
                             stagedTool = tool; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
                             selectedFiles = emptyList()
@@ -347,6 +474,7 @@ private fun A2ZRoot(
                         activeRoute = DockTab.TOOLS.route,
                         activeQueueCount = activeQueueCount,
                         onSelect = onSelectTab,
+                        glideIndexProvider = { dockGlide.value },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
@@ -393,12 +521,12 @@ private fun A2ZRoot(
                     onSavePreset = { name, config ->
                         scope.launch {
                             container.jobs.savePreset(name, config)
-                            Toast.makeText(context, "Saved preset", Toast.LENGTH_SHORT).show()
+                            toastController.show("Preset saved", ToastTone.SUCCESS)
                         }
                     },
                     onClearCache = {
                         val freed = SafeFileStore.clearStaging(context)
-                        Toast.makeText(context, "Cleared ${Formatters.bytes(freed)}", Toast.LENGTH_SHORT).show()
+                        toastController.show("Cleared ${Formatters.bytes(freed)}", ToastTone.SUCCESS)
                     },
                     onOpenResult = { id ->
                         currentTaskJobId = null
@@ -428,6 +556,7 @@ private fun A2ZRoot(
                         activeRoute = DockTab.QUEUE.route,
                         activeQueueCount = activeQueueCount,
                         onSelect = onSelectTab,
+                        glideIndexProvider = { dockGlide.value },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
@@ -472,6 +601,7 @@ private fun A2ZRoot(
                         activeRoute = DockTab.HISTORY.route,
                         activeQueueCount = activeQueueCount,
                         onSelect = onSelectTab,
+                        glideIndexProvider = { dockGlide.value },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
@@ -481,6 +611,11 @@ private fun A2ZRoot(
                 SettingsScreen(
                     prefs = prefs,
                     deviceStatus = deviceStatus,
+                    updateState = updateState,
+                    onCheckUpdates = checkForUpdates,
+                    onDownloadUpdate = startUpdateDownload,
+                    onCancelUpdateDownload = cancelUpdateDownload,
+                    onInstallUpdate = installReadyUpdate,
                     onThemeChange = { m -> scope.launch { container.prefs.setThemeMode(m) } },
                     onDynamicColorChange = { v -> scope.launch { container.prefs.setDynamicColor(v) } },
                     onStripExifChange = { v -> scope.launch { container.prefs.setStripExif(v) } },
@@ -492,5 +627,17 @@ private fun A2ZRoot(
                 )
             }
         }
+
+        // Floating flagship toast notification capsule positioned cleanly per screen chrome
+        AdaptiveToastHost(
+            controller = toastController,
+            bottomOffset = when {
+                currentRoute in dockRoutes -> 104.dp
+                currentRoute == "settings" -> 24.dp
+                else -> 94.dp
+            },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
     }
 }
