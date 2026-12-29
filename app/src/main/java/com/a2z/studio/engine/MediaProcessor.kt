@@ -501,16 +501,7 @@ object MediaProcessor {
         }
         val fmt = config.outputFormat
         val staged = SafeFileStore.newTempFile(context, "frame", fmt.ext)
-        FileOutputStream(staged).use { out ->
-            val cf = when (fmt) {
-                OutputFormat.PNG -> Bitmap.CompressFormat.PNG
-                OutputFormat.WEBP -> if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else {
-                    @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
-                }
-                else -> Bitmap.CompressFormat.JPEG
-            }
-            bmp.compress(cf, 92, out)
-        }
+        ImageProcessor.encodeBitmapToFormat(context, bmp, staged, fmt, 92)
         val w = bmp.width; val h = bmp.height
         bmp.recycle()
         val outName = "${Formatters.baseNameWithoutExt(input.displayName)}_frame.${fmt.ext}"

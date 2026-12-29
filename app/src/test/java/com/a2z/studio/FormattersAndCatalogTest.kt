@@ -39,6 +39,17 @@ class FormattersAndCatalogTest {
 
         val vidFmts = ToolCatalog.formatsFor(ToolId.VIDEO_CONVERT)
         assertTrue(OutputFormat.MKV in vidFmts)
+
+        val imgFmts = ToolCatalog.formatsFor(ToolId.IMAGE_CONVERT)
+        assertEquals(11, imgFmts.size)
+        assertTrue(OutputFormat.AVIF in imgFmts)
+        assertTrue(OutputFormat.BMP in imgFmts)
+        assertTrue(OutputFormat.TIFF in imgFmts)
+        assertTrue(OutputFormat.GIF in imgFmts)
+        assertTrue(OutputFormat.ICO in imgFmts)
+        assertTrue(OutputFormat.TGA in imgFmts)
+        assertTrue(OutputFormat.PPM in imgFmts)
+        assertTrue(OutputFormat.WEBP_LOSSLESS in imgFmts)
     }
 
     @Test(expected = SecurityException::class)

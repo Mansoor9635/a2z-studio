@@ -153,7 +153,23 @@ object ToolCatalog {
     }
 
     fun formatsFor(toolId: ToolId): List<OutputFormat> = when (toolId) {
-        ToolId.IMAGE_COMPRESS, ToolId.IMAGE_CONVERT, ToolId.IMAGE_RESIZE, ToolId.IMAGE_TRANSFORM ->
+        ToolId.IMAGE_COMPRESS ->
+            listOf(OutputFormat.WEBP, OutputFormat.JPG, OutputFormat.PNG, OutputFormat.AVIF)
+        ToolId.IMAGE_CONVERT ->
+            listOf(
+                OutputFormat.WEBP,
+                OutputFormat.WEBP_LOSSLESS,
+                OutputFormat.JPG,
+                OutputFormat.PNG,
+                OutputFormat.AVIF,
+                OutputFormat.BMP,
+                OutputFormat.TIFF,
+                OutputFormat.GIF,
+                OutputFormat.ICO,
+                OutputFormat.TGA,
+                OutputFormat.PPM
+            )
+        ToolId.IMAGE_RESIZE, ToolId.IMAGE_TRANSFORM ->
             listOf(OutputFormat.WEBP, OutputFormat.JPG, OutputFormat.PNG)
         ToolId.IMAGES_TO_PDF -> listOf(OutputFormat.PDF)
         ToolId.VIDEO_COMPRESS, ToolId.VIDEO_CONVERT ->
@@ -162,14 +178,16 @@ object ToolCatalog {
         ToolId.VIDEO_EXTRACT_AUDIO ->
             listOf(OutputFormat.M4A, OutputFormat.MP3, OutputFormat.OGG, OutputFormat.OPUS, OutputFormat.FLAC, OutputFormat.WAV)
         ToolId.VIDEO_TO_GIF -> listOf(OutputFormat.GIF)
-        ToolId.VIDEO_FRAME_GRAB -> listOf(OutputFormat.PNG, OutputFormat.JPG, OutputFormat.WEBP)
+        ToolId.VIDEO_FRAME_GRAB ->
+            listOf(OutputFormat.PNG, OutputFormat.JPG, OutputFormat.WEBP, OutputFormat.BMP, OutputFormat.TIFF)
         ToolId.AUDIO_COMPRESS, ToolId.AUDIO_CONVERT ->
             listOf(OutputFormat.M4A, OutputFormat.MP3, OutputFormat.OPUS, OutputFormat.OGG, OutputFormat.FLAC, OutputFormat.WAV)
         ToolId.AUDIO_TRIM ->
             listOf(OutputFormat.M4A, OutputFormat.MP3, OutputFormat.FLAC, OutputFormat.OGG, OutputFormat.WAV)
         ToolId.PDF_COMPRESS, ToolId.PDF_MERGE, ToolId.PDF_SPLIT, ToolId.PDF_ROTATE, ToolId.PDF_SECURITY ->
             listOf(OutputFormat.PDF)
-        ToolId.PDF_TO_IMAGES -> listOf(OutputFormat.PNG, OutputFormat.JPG, OutputFormat.WEBP)
+        ToolId.PDF_TO_IMAGES ->
+            listOf(OutputFormat.PNG, OutputFormat.JPG, OutputFormat.WEBP, OutputFormat.BMP, OutputFormat.TIFF)
         ToolId.TEXT_UTILITY -> listOf(OutputFormat.JSON, OutputFormat.TXT, OutputFormat.PDF)
         ToolId.ARCHIVE_CREATE -> listOf(OutputFormat.ZIP, OutputFormat.TAR_GZ, OutputFormat.TAR_XZ)
         ToolId.ARCHIVE_EXTRACT -> listOf(OutputFormat.ZIP)

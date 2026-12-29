@@ -4,9 +4,9 @@ A native, privacy-first Android app for compressing, converting, and editing ima
 
 No uploads, no ads, no tracking, no broad storage permissions — original files are never overwritten or deleted without asking.
 
-## Download APK (v1.0.4)
-- **Android phones (recommended, `arm64-v8a`, 38.6 MB):** [Download `A2Z-Studio-v1.0.4-arm64-v8a.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.4/A2Z-Studio-v1.0.4-arm64-v8a.apk)
-- **Universal (`arm64-v8a` + `x86_64` / emulators, 75.2 MB):** [Download `A2Z-Studio-v1.0.4-universal.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.4/A2Z-Studio-v1.0.4-universal.apk)
+## Download APK (v1.0.5)
+- **Android phones (recommended, `arm64-v8a`, 38.6 MB):** [Download `A2Z-Studio-v1.0.5-arm64-v8a.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.5/A2Z-Studio-v1.0.5-arm64-v8a.apk)
+- **Universal (`arm64-v8a` + `x86_64` / emulators, 75.2 MB):** [Download `A2Z-Studio-v1.0.5-universal.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.5/A2Z-Studio-v1.0.5-universal.apk)
 - **All releases:** [github.com/Mansoor9635/a2z-studio/releases](https://github.com/Mansoor9635/a2z-studio/releases)
 
 > **Install note:** These preview builds are R8-minified and signed with the standard Android debug key for direct sideloading (Android may ask to allow installs from your browser/Files app). For Google Play or production distribution, rebuild and sign with your own private keystore.
@@ -16,7 +16,7 @@ No uploads, no ads, no tracking, no broad storage permissions — original files
 - **Emulator (`Medium_Phone_API_37.0`, v1.0.4 R8 `universal`):** cold start **`892 ms`**, idle `TOTAL PSS` **`25.5 MB`** (Java heap `3.3 MB`), **1 missed Vsync** (`9.21%` jank, `99th: 65 ms`) across 228 zero-recomposition tab-glide frames.
 
 ## Highlights
-- **Smart Target Size in KB:** Slide or type an exact kilobyte target (`%` and `KB` quick chips + MB hint above `1,024 KB`), backed by quality binary search + adaptive downscaling for images and exact bitrate budgets for audio/video.
+- **Dedicated per-operation screens & 5-slot Quick Tiles:** Each tool displays only the settings that apply (with a compact **`Change`** sheet to switch operations). Long-press any Home tile or tap **Edit** to replace, reorder (`↑`/`↓`), or reset all 5 quick tiles.
 - **File-first workflow:** Pick or share a file (`Share` / `Open with`), preview real image thumbnails, auto-detect type from file headers, and jump straight to applicable actions.
 - **In-app updates (opt-in):** Check for new GitHub Releases right inside **Settings → App Updates**, with skeleton loading, ABI-matched APK download progress, cancel support, and Android package-installer handoff.
 - **Tactile Adaptive Depth motion:** Zero-recomposition gliding tab dock pill & segmented controls, squash-and-stretch switches, morphing `Start → Progress → Done` CTA with liquid fill & spinner arc, calm skeleton handoff on file inspection & update checks, expanding search bar with `Cancel` pill, and floating toast capsules with optional quick actions.
@@ -24,7 +24,7 @@ No uploads, no ads, no tracking, no broad storage permissions — original files
 - **Low-end & older-device friendly:** Supports **Android 8.0+ (`minSdk 26`)**. Loads native FFmpeg libraries lazily, uses `RGB_565` bitmap decoding for opaque JPEG exports on low-RAM phones, caps FFmpeg threads and heavy parallel jobs dynamically by RAM and thermal state, streams large files with bounded buffers, and provides `ACTION_CREATE_DOCUMENT` ("Save as") fallback on Android 8–9.
 
 ## 24 On-Device Tools
-- **Images:** Compress, Convert (`JPG`, `PNG`, `WebP`), Resize / Crop, Rotate & Strip Info, Images to PDF
+- **Images:** Compress, Convert (**11 formats:** `WebP`, `WebP Lossless`, `JPG`, `PNG`, `AVIF`, `BMP`, `TIFF`, `GIF`, `ICO`, `TGA`, `PPM` + broad input support with FFmpeg fallback decode), Resize / Crop, Rotate & Strip Info, Images to PDF
 - **Video:** Compress (`MP4`), Convert (`MP4`, `MKV`, `WebM`), Trim / Mute, Extract Audio, Video to GIF, Grab Frame
 - **Audio:** Compress, Convert (`M4A`, `MP3`, `FLAC`, `OGG`, `Opus`, `WAV`), Trim
 - **Documents:** PDF Compress, Merge, Split / Extract, Rotate, PDF to Images, Lock / Unlock (`AES-128`), Text / JSON Utility & Text to PDF

@@ -66,12 +66,12 @@ fun QueueScreen(
             .background(c.canvas)
             .statusBarsPadding(),
         contentPadding = PaddingValues(
-            start = AdaptiveSpace.lg,
-            end = AdaptiveSpace.lg,
-            top = AdaptiveSpace.md,
+            start = AdaptiveSpace.screenH,
+            end = AdaptiveSpace.screenH,
+            top = AdaptiveSpace.topPad,
             bottom = AdaptiveSpace.dockBottomClearance
         ),
-        verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)
+        verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.itemGap)
     ) {
         item {
             Row(

@@ -152,12 +152,12 @@ fun ResultScreen(
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(
-                    start = AdaptiveSpace.lg,
-                    end = AdaptiveSpace.lg,
-                    top = AdaptiveSpace.sm,
-                    bottom = 110.dp
+                    start = AdaptiveSpace.screenH,
+                    end = AdaptiveSpace.screenH,
+                    top = AdaptiveSpace.topPad,
+                    bottom = AdaptiveSpace.sheetBottomClearance
                 ),
-                verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)
+                verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.itemGap)
             ) {
                 // Edge states (honest explanation + next step!)
                 when {

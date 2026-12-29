@@ -48,11 +48,21 @@ object SizeEstimator {
         val (estBytes, summary, estSec) = when (config.toolId) {
             ToolId.IMAGE_COMPRESS, ToolId.IMAGE_CONVERT, ToolId.IMAGE_RESIZE, ToolId.IMAGE_TRANSFORM -> {
                 val factor = when (config.outputFormat) {
-                    OutputFormat.PNG -> when (config.preset) {
+                    OutputFormat.PNG, OutputFormat.WEBP_LOSSLESS -> when (config.preset) {
                         SmartPreset.SMALLEST -> 0.58
                         SmartPreset.BALANCED -> 0.85
                         SmartPreset.BEST_QUALITY -> 1.05
                         SmartPreset.TARGET_SIZE -> 0.50
+                    }
+                    OutputFormat.BMP, OutputFormat.TGA, OutputFormat.PPM -> 2.1
+                    OutputFormat.TIFF -> 1.15
+                    OutputFormat.ICO -> 0.08
+                    OutputFormat.GIF -> 0.45
+                    OutputFormat.AVIF -> when (config.preset) {
+                        SmartPreset.SMALLEST -> 0.12
+                        SmartPreset.BALANCED -> 0.22
+                        SmartPreset.BEST_QUALITY -> 0.42
+                        SmartPreset.TARGET_SIZE -> 0.20
                     }
                     OutputFormat.WEBP -> when (config.preset) {
                         SmartPreset.SMALLEST -> 0.16
@@ -67,16 +77,21 @@ object SizeEstimator {
                         SmartPreset.TARGET_SIZE -> 0.30
                     }
                 }
-                val qLabel = config.advanced.customQuality?.let { "Q$it" } ?: when (config.preset) {
+                val isLosslessFmt = config.outputFormat in setOf(
+                    OutputFormat.PNG, OutputFormat.WEBP_LOSSLESS, OutputFormat.BMP,
+                    OutputFormat.TIFF, OutputFormat.ICO, OutputFormat.TGA, OutputFormat.PPM
+                )
+                val qLabel = if (isLosslessFmt) "Lossless" else if (config.outputFormat == OutputFormat.GIF) "256-color"
+                else config.advanced.customQuality?.let { "Q$it" } ?: when (config.preset) {
                     SmartPreset.SMALLEST -> "Q52"
                     SmartPreset.BALANCED -> "Q76"
                     SmartPreset.BEST_QUALITY -> "Q90"
                     SmartPreset.TARGET_SIZE -> "Auto Q"
                 }
-                val target = if (config.preset == SmartPreset.TARGET_SIZE) {
+                val target = if (config.toolId == ToolId.IMAGE_COMPRESS && config.preset == SmartPreset.TARGET_SIZE && !isLosslessFmt && config.outputFormat != OutputFormat.GIF) {
                     (config.advanced.targetSizeKb.coerceAtLeast(5L) * 1024L * files.size.coerceAtLeast(1))
                 } else (totalBytes * factor).toLong()
-                Triple(target.coerceAtLeast(5_120L), "$qLabel · ${config.outputFormat.label}", max(1, files.size))
+                Triple(target.coerceAtLeast(5_120L), "$qLabel · ${config.outputFormat.simpleLabel}", max(1, files.size))
             }
 
             ToolId.IMAGES_TO_PDF -> Triple(

@@ -249,16 +249,7 @@ object DocumentProcessor {
                             bmp.eraseColor(Color.WHITE)
                             page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                             val staged = SafeFileStore.newTempFile(context, "pimg", fmt.ext)
-                            FileOutputStream(staged).use { out ->
-                                val cf = when (fmt) {
-                                    OutputFormat.PNG -> Bitmap.CompressFormat.PNG
-                                    OutputFormat.WEBP -> if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else {
-                                        @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
-                                    }
-                                    else -> Bitmap.CompressFormat.JPEG
-                                }
-                                bmp.compress(cf, 86, out)
-                            }
+                            ImageProcessor.encodeBitmapToFormat(context, bmp, staged, fmt, 86)
                             bmp.recycle()
                             val name = "${Formatters.baseNameWithoutExt(input.displayName)}_p${i + 1}.${fmt.ext}"
                             val (saved, uri) = SafeFileStore.promoteToPersistentOutput(context, staged, name, fmt.mime, FileCategory.IMAGE)

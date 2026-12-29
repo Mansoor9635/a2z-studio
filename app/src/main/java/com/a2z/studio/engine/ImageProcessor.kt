@@ -84,38 +84,78 @@ object ImageProcessor {
 
         val format = config.outputFormat
         val staged = SafeFileStore.newTempFile(context, "img", format.ext)
-        val compressFmt = toCompressFormat(format)
-
         var outWidth = transformed.width
         var outHeight = transformed.height
-        val quality = if (format == OutputFormat.PNG) {
-            FileOutputStream(staged).use { out ->
-                if (!transformed.compress(compressFmt, 100, out)) {
-                    throw IllegalStateException("Image encoder failed for ${format.label}.")
-                }
-                out.flush()
+        val quality = when (format) {
+            OutputFormat.BMP -> {
+                writeBmp24(transformed, staged)
+                100
             }
-            100
-        } else if (config.preset == SmartPreset.TARGET_SIZE) {
-            val targetBytes = (config.advanced.targetSizeKb.coerceAtLeast(5L) * 1024L)
-            val result = encodeToTargetBytes(transformed, compressFmt, targetBytes, staged)
-            outWidth = result.first
-            outHeight = result.second
-            result.third
-        } else {
-            val q = (config.advanced.customQuality ?: when (config.preset) {
-                SmartPreset.SMALLEST -> 52
-                SmartPreset.BALANCED -> 76
-                SmartPreset.BEST_QUALITY -> 90
-                SmartPreset.TARGET_SIZE -> 75
-            }).coerceIn(10, 100)
-            FileOutputStream(staged).use { out ->
-                if (!transformed.compress(compressFmt, q, out)) {
-                    throw IllegalStateException("Image encoder failed for ${format.label}.")
-                }
-                out.flush()
+            OutputFormat.TGA -> {
+                writeTga24(transformed, staged)
+                100
             }
-            q
+            OutputFormat.PPM -> {
+                writePpmP6(transformed, staged)
+                100
+            }
+            OutputFormat.ICO -> {
+                val (iw, ih) = writeIcoPng(transformed, staged)
+                outWidth = iw
+                outHeight = ih
+                100
+            }
+            OutputFormat.AVIF, OutputFormat.TIFF, OutputFormat.GIF -> {
+                encodeStaticViaFfmpeg(context, transformed, staged, format, config.preset)
+            }
+            OutputFormat.PNG -> {
+                FileOutputStream(staged).use { out ->
+                    if (!transformed.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                        throw IllegalStateException("Image encoder failed for ${format.label}.")
+                    }
+                    out.flush()
+                }
+                100
+            }
+            OutputFormat.WEBP_LOSSLESS -> {
+                val cf = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Bitmap.CompressFormat.WEBP_LOSSLESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    Bitmap.CompressFormat.WEBP
+                }
+                FileOutputStream(staged).use { out ->
+                    if (!transformed.compress(cf, 100, out)) {
+                        throw IllegalStateException("Image encoder failed for ${format.label}.")
+                    }
+                    out.flush()
+                }
+                100
+            }
+            else -> {
+                val compressFmt = toCompressFormat(format)
+                if (config.toolId == ToolId.IMAGE_COMPRESS && config.preset == SmartPreset.TARGET_SIZE) {
+                    val targetBytes = (config.advanced.targetSizeKb.coerceAtLeast(5L) * 1024L)
+                    val result = encodeToTargetBytes(transformed, compressFmt, targetBytes, staged)
+                    outWidth = result.first
+                    outHeight = result.second
+                    result.third
+                } else {
+                    val q = (config.advanced.customQuality ?: when (config.preset) {
+                        SmartPreset.SMALLEST -> 52
+                        SmartPreset.BALANCED -> 76
+                        SmartPreset.BEST_QUALITY -> 90
+                        SmartPreset.TARGET_SIZE -> 75
+                    }).coerceIn(10, 100)
+                    FileOutputStream(staged).use { out ->
+                        if (!transformed.compress(compressFmt, q, out)) {
+                            throw IllegalStateException("Image encoder failed for ${format.label}.")
+                        }
+                        out.flush()
+                    }
+                    q
+                }
+            }
         }
 
         if (!config.advanced.stripMetadata && format == OutputFormat.JPG) {
@@ -139,6 +179,10 @@ object ImageProcessor {
         )
         onProgress(1f, "Saved $outName")
 
+        val isLossless = format in setOf(
+            OutputFormat.PNG, OutputFormat.WEBP_LOSSLESS, OutputFormat.BMP,
+            OutputFormat.TIFF, OutputFormat.ICO, OutputFormat.TGA, OutputFormat.PPM
+        )
         OutputItem(
             filePath = savedFile.absolutePath,
             contentUri = shareUri.toString(),
@@ -149,7 +193,7 @@ object ImageProcessor {
             originalUri = input.uriString,
             width = w,
             height = h,
-            extraSummary = "${w}x$h · ${if (format == OutputFormat.PNG) "Lossless" else "Q$quality"}",
+            extraSummary = "${w}x$h · ${if (isLossless) "Lossless" else if (format == OutputFormat.GIF) "256-color" else "Q$quality"}",
             previewBeforePath = previewBefore,
             previewAfterPath = previewAfter
         )
@@ -240,9 +284,28 @@ object ImageProcessor {
             // RGB_565 halves peak RAM on low-end phones for opaque JPEG exports.
             inPreferredConfig = if (preferRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
         }
-        return context.contentResolver.openInputStream(uri)?.use {
+        val decoded = context.contentResolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, decodeOpts)
         }
+        if (decoded != null) return decoded
+        // Fallback: decode exotic formats (TIFF, TGA, PPM, AVIF, HEIC, QOI, etc.) via FFmpegKit into a temp PNG
+        return runCatching {
+            val tmpPng = SafeFileStore.newTempFile(context, "ffdec", "png")
+            val safIn = com.arthenica.ffmpegkit.FFmpegKitConfig.getSafParameterForRead(context, uri)
+            val tempCopy = if (safIn == null) SafeFileStore.copyUriToTemp(context, uri, "img") else null
+            val inputArg = safIn ?: tempCopy!!.absolutePath
+            try {
+                val rc = com.arthenica.ffmpegkit.FFmpegKit.executeWithArguments(
+                    arrayOf("-y", "-i", inputArg, "-frames:v", "1", tmpPng.absolutePath)
+                ).returnCode
+                if (com.arthenica.ffmpegkit.ReturnCode.isSuccess(rc) && tmpPng.exists() && tmpPng.length() > 0L) {
+                    BitmapFactory.decodeFile(tmpPng.absolutePath, decodeOpts)
+                } else null
+            } finally {
+                tempCopy?.let { runCatching { it.delete() } }
+                runCatching { tmpPng.delete() }
+            }
+        }.getOrNull()
     }
 
     private fun readExifRotation(context: Context, uri: Uri): Int = runCatching {
@@ -384,10 +447,209 @@ object ImageProcessor {
         }
     }
 
+    /** Shared helper so PDF-to-Images and Video Frame Grab support BMP/TIFF/WebP/PNG/JPG identically. */
+    fun encodeBitmapToFormat(context: Context, bmp: Bitmap, dest: File, fmt: OutputFormat, quality: Int = 90) {
+        when (fmt) {
+            OutputFormat.BMP -> writeBmp24(bmp, dest)
+            OutputFormat.TGA -> writeTga24(bmp, dest)
+            OutputFormat.PPM -> writePpmP6(bmp, dest)
+            OutputFormat.ICO -> writeIcoPng(bmp, dest)
+            OutputFormat.AVIF, OutputFormat.TIFF, OutputFormat.GIF -> encodeStaticViaFfmpeg(context, bmp, dest, fmt, SmartPreset.BALANCED)
+            else -> FileOutputStream(dest).use { out ->
+                val cf = toCompressFormat(fmt)
+                val q = if (fmt == OutputFormat.PNG || fmt == OutputFormat.WEBP_LOSSLESS) 100 else quality.coerceIn(10, 100)
+                if (!bmp.compress(cf, q, out)) throw IllegalStateException("Image encoder failed for ${fmt.label}.")
+                out.flush()
+            }
+        }
+    }
+
+    /** Encodes a 24-bit uncompressed Windows BMP (instant, zero external dependencies). */
+    private fun writeBmp24(bmp: Bitmap, dest: File) {
+        val w = bmp.width
+        val h = bmp.height
+        val rowBytes = w * 3
+        val pad = (4 - (rowBytes % 4)) % 4
+        val dataSize = (rowBytes + pad) * h
+        val fileSize = 54 + dataSize
+        val pixels = IntArray(w)
+        FileOutputStream(dest).buffered(16 * 1024).use { out ->
+            fun writeIntLE(v: Int) {
+                out.write(v and 0xFF); out.write((v shr 8) and 0xFF)
+                out.write((v shr 16) and 0xFF); out.write((v shr 24) and 0xFF)
+            }
+            fun writeShortLE(v: Int) { out.write(v and 0xFF); out.write((v shr 8) and 0xFF) }
+            // BITMAPFILEHEADER (14 bytes)
+            out.write('B'.code); out.write('M'.code)
+            writeIntLE(fileSize); writeShortLE(0); writeShortLE(0); writeIntLE(54)
+            // BITMAPINFOHEADER (40 bytes)
+            writeIntLE(40); writeIntLE(w); writeIntLE(h); writeShortLE(1); writeShortLE(24)
+            writeIntLE(0); writeIntLE(dataSize); writeIntLE(2835); writeIntLE(2835)
+            writeIntLE(0); writeIntLE(0)
+            val rowBuf = ByteArray(rowBytes + pad)
+            for (y in h - 1 downTo 0) {
+                bmp.getPixels(pixels, 0, w, 0, y, w, 1)
+                var pos = 0
+                for (x in 0 until w) {
+                    val p = pixels[x]
+                    rowBuf[pos++] = (p and 0xFF).toByte()
+                    rowBuf[pos++] = ((p shr 8) and 0xFF).toByte()
+                    rowBuf[pos++] = ((p shr 16) and 0xFF).toByte()
+                }
+                out.write(rowBuf)
+            }
+            out.flush()
+        }
+    }
+
+    /** Encodes a 24-bit uncompressed Truevision TGA (top-left origin). */
+    private fun writeTga24(bmp: Bitmap, dest: File) {
+        val w = bmp.width
+        val h = bmp.height
+        val pixels = IntArray(w)
+        FileOutputStream(dest).buffered(16 * 1024).use { out ->
+            val header = ByteArray(18)
+            header[2] = 2 // Uncompressed true-color
+            header[12] = (w and 0xFF).toByte(); header[13] = ((w shr 8) and 0xFF).toByte()
+            header[14] = (h and 0xFF).toByte(); header[15] = ((h shr 8) and 0xFF).toByte()
+            header[16] = 24
+            header[17] = 0x20 // top-to-bottom origin
+            out.write(header)
+            val rowBuf = ByteArray(w * 3)
+            for (y in 0 until h) {
+                bmp.getPixels(pixels, 0, w, 0, y, w, 1)
+                var pos = 0
+                for (x in 0 until w) {
+                    val p = pixels[x]
+                    rowBuf[pos++] = (p and 0xFF).toByte()
+                    rowBuf[pos++] = ((p shr 8) and 0xFF).toByte()
+                    rowBuf[pos++] = ((p shr 16) and 0xFF).toByte()
+                }
+                out.write(rowBuf)
+            }
+            out.flush()
+        }
+    }
+
+    /** Encodes a Netpbm P6 binary PPM image. */
+    private fun writePpmP6(bmp: Bitmap, dest: File) {
+        val w = bmp.width
+        val h = bmp.height
+        val pixels = IntArray(w)
+        FileOutputStream(dest).buffered(16 * 1024).use { out ->
+            out.write("P6\n$w $h\n255\n".toByteArray(Charsets.US_ASCII))
+            val rowBuf = ByteArray(w * 3)
+            for (y in 0 until h) {
+                bmp.getPixels(pixels, 0, w, 0, y, w, 1)
+                var pos = 0
+                for (x in 0 until w) {
+                    val p = pixels[x]
+                    rowBuf[pos++] = ((p shr 16) and 0xFF).toByte()
+                    rowBuf[pos++] = ((p shr 8) and 0xFF).toByte()
+                    rowBuf[pos++] = (p and 0xFF).toByte()
+                }
+                out.write(rowBuf)
+            }
+            out.flush()
+        }
+    }
+
+    /** Encodes a modern PNG-wrapped Windows ICO icon (max 256px edge). */
+    private fun writeIcoPng(bmp: Bitmap, dest: File): Pair<Int, Int> {
+        val maxSide = 256
+        val scale = min(1f, maxSide.toFloat() / max(bmp.width, bmp.height).coerceAtLeast(1))
+        val w = (bmp.width * scale).roundToInt().coerceIn(1, 256)
+        val h = (bmp.height * scale).roundToInt().coerceIn(1, 256)
+        val iconBmp = if (w == bmp.width && h == bmp.height) bmp else Bitmap.createScaledBitmap(bmp, w, h, true)
+        val pngBytes = ByteArrayOutputStream().use { baos ->
+            iconBmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            baos.toByteArray()
+        }
+        if (iconBmp !== bmp) iconBmp.recycle()
+        FileOutputStream(dest).use { out ->
+            fun writeShortLE(v: Int) { out.write(v and 0xFF); out.write((v shr 8) and 0xFF) }
+            fun writeIntLE(v: Int) {
+                out.write(v and 0xFF); out.write((v shr 8) and 0xFF)
+                out.write((v shr 16) and 0xFF); out.write((v shr 24) and 0xFF)
+            }
+            // ICONDIR (6 bytes)
+            writeShortLE(0); writeShortLE(1); writeShortLE(1)
+            // ICONDIRENTRY (16 bytes) — 0 represents 256 in the ICO spec
+            out.write(if (w >= 256) 0 else w)
+            out.write(if (h >= 256) 0 else h)
+            out.write(0); out.write(0)
+            writeShortLE(1); writeShortLE(32)
+            writeIntLE(pngBytes.size)
+            writeIntLE(22)
+            out.write(pngBytes)
+            out.flush()
+        }
+        return w to h
+    }
+
+    /** Encodes static AVIF (libaom-av1), TIFF (LZW), or GIF via bundled LGPL FFmpegKit. */
+    private fun encodeStaticViaFfmpeg(
+        context: Context,
+        bmp: Bitmap,
+        dest: File,
+        format: OutputFormat,
+        preset: SmartPreset
+    ): Int {
+        val tmpPng = SafeFileStore.newTempFile(context, "ffsrc", "png")
+        try {
+            FileOutputStream(tmpPng).use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+            val args = when (format) {
+                OutputFormat.AVIF -> {
+                    val crf = when (preset) {
+                        SmartPreset.SMALLEST -> "40"
+                        SmartPreset.BALANCED -> "30"
+                        SmartPreset.BEST_QUALITY -> "20"
+                        SmartPreset.TARGET_SIZE -> "32"
+                    }
+                    // Ensure even dimensions for yuv420p AV1 still picture
+                    arrayOf(
+                        "-y", "-i", tmpPng.absolutePath,
+                        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                        "-c:v", "libaom-av1", "-still-picture", "1",
+                        "-crf", crf, "-b:v", "0", "-cpu-used", "6",
+                        "-pix_fmt", "yuv420p", "-frames:v", "1",
+                        dest.absolutePath
+                    )
+                }
+                OutputFormat.TIFF -> arrayOf(
+                    "-y", "-i", tmpPng.absolutePath,
+                    "-c:v", "tiff", "-compression_algo", "lzw",
+                    "-frames:v", "1",
+                    dest.absolutePath
+                )
+                OutputFormat.GIF -> arrayOf(
+                    "-y", "-i", tmpPng.absolutePath,
+                    "-vf", "split[s0][s1];[s0]palettegen=max_colors=256[p];[s1][p]paletteuse=dither=bayer",
+                    "-frames:v", "1",
+                    dest.absolutePath
+                )
+                else -> throw UnsupportedFileException("Unsupported image encoder: ${format.label}")
+            }
+            val session = com.arthenica.ffmpegkit.FFmpegKit.executeWithArguments(args)
+            if (!com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode) || !dest.exists() || dest.length() == 0L) {
+                val tail = session.allLogsAsString?.takeLast(240).orEmpty()
+                throw IllegalStateException("Could not encode ${format.label}. ${tail.lineSequence().lastOrNull().orEmpty()}")
+            }
+            return when (format) {
+                OutputFormat.AVIF -> when (preset) {
+                    SmartPreset.SMALLEST -> 40; SmartPreset.BALANCED -> 30; else -> 20
+                }
+                else -> 100
+            }
+        } finally {
+            runCatching { tmpPng.delete() }
+        }
+    }
+
     private fun toCompressFormat(fmt: OutputFormat): Bitmap.CompressFormat = when (fmt) {
         OutputFormat.PNG -> Bitmap.CompressFormat.PNG
-        OutputFormat.WEBP -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Bitmap.CompressFormat.WEBP_LOSSY
+        OutputFormat.WEBP, OutputFormat.WEBP_LOSSLESS -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (fmt == OutputFormat.WEBP_LOSSLESS) Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.WEBP_LOSSY
         } else {
             @Suppress("DEPRECATION")
             Bitmap.CompressFormat.WEBP

@@ -433,7 +433,9 @@ private fun A2ZRoot(
                         },
                         onOpenResult = { id -> navController.navigate("result/$id") { launchSingleTop = true } },
                         onOpenSettings = { navController.navigate("settings") { launchSingleTop = true } },
-                        onEditPins = { onSelectTab(DockTab.TOOLS) }
+                        onSetPinnedSlot = { slot, tool -> scope.launch { container.prefs.setPinnedSlot(slot, tool) } },
+                        onSwapPinnedSlots = { a, b -> scope.launch { container.prefs.swapPinnedSlots(a, b) } },
+                        onResetPinnedTools = { scope.launch { container.prefs.resetPinnedTools() } }
                     )
                     FrostedGlassDock(
                         activeRoute = DockTab.HOME.route,

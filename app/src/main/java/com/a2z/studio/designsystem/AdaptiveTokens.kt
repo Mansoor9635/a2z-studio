@@ -107,7 +107,7 @@ val DarkAdaptiveColors = AdaptiveColors(
     errBg = Color(0x24FCA5A5)
 )
 
-/** 8dp spatial grid tokens (4dp micro step reserved for tight icon/text gaps). */
+/** Unified 8dp spatial grid tokens used identically across every screen. */
 object AdaptiveSpace {
     val xs = 4.dp
     val sm = 8.dp
@@ -116,7 +116,17 @@ object AdaptiveSpace {
     val xl = 24.dp
     val xxl = 32.dp
     val minTouch = 48.dp
-    val dockBottomClearance = 128.dp
+
+    // Canonical layout rhythm tokens
+    val screenH = 16.dp
+    val topPad = 12.dp
+    val sectionGap = 20.dp
+    val headerToBody = 8.dp
+    val itemGap = 12.dp
+    val cardPad = 16.dp
+    val dockBottomClearance = 120.dp
+    val sheetBottomClearance = 112.dp
+    val plainBottomClearance = 36.dp
 }
 
 /** Adaptive Depth corner hierarchy. */

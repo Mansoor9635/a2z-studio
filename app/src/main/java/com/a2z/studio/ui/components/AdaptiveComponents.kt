@@ -400,8 +400,8 @@ fun MorphingActionButton(
     val hapticsOn = AdaptiveTheme.hapticsEnabled
 
     val corner by animateDpAsState(
-        targetValue = if (state == MorphCtaState.RUNNING) 18.dp else 999.dp,
-        animationSpec = if (reduced) AdaptiveMotion.adaptiveSpring(true) else spring(dampingRatio = 0.78f, stiffness = 480f),
+        targetValue = if (state == MorphCtaState.RUNNING) 18.dp else 27.dp,
+        animationSpec = if (reduced) AdaptiveMotion.adaptiveSpring(true) else spring(dampingRatio = 0.80f, stiffness = 480f),
         label = "morphCorner"
     )
     val btnHeight by animateDpAsState(
@@ -435,7 +435,7 @@ fun MorphingActionButton(
         label = "morphProgress"
     )
 
-    val shape = RoundedCornerShape(corner)
+    val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier

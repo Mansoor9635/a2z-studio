@@ -38,7 +38,7 @@ enum class ToolId(
 ) {
     // Image
     IMAGE_COMPRESS("Compress Image", "Compress", FileCategory.IMAGE, "Shrink photos while keeping them sharp and clear."),
-    IMAGE_CONVERT("Convert Image", "Convert", FileCategory.IMAGE, "Switch between JPG, PNG, and WebP formats."),
+    IMAGE_CONVERT("Convert Image", "Convert", FileCategory.IMAGE, "Convert between JPG, PNG, WebP, AVIF, BMP, TIFF, GIF, ICO, TGA & PPM."),
     IMAGE_RESIZE("Resize / Crop", "Resize", FileCategory.IMAGE, "Change dimensions or crop to square, portrait, or wide."),
     IMAGE_TRANSFORM("Rotate & Strip Info", "Rotate", FileCategory.IMAGE, "Rotate or flip photos and remove location details."),
     IMAGES_TO_PDF("Images to PDF", "To PDF", FileCategory.IMAGE, "Combine photos into one clean PDF document.", supportsBatch = true),
@@ -83,6 +83,13 @@ enum class OutputFormat(
     JPG("jpg", "JPG", "image/jpeg", simpleLabel = "JPG"),
     PNG("png", "PNG", "image/png", simpleLabel = "PNG"),
     WEBP("webp", "WebP", "image/webp", simpleLabel = "WebP"),
+    WEBP_LOSSLESS("webp", "WebP · Lossless", "image/webp", simpleLabel = "WebP Lossless"),
+    AVIF("avif", "AVIF · Next-Gen", "image/avif", usesFfmpeg = true, simpleLabel = "AVIF"),
+    BMP("bmp", "BMP · Uncompressed", "image/bmp", simpleLabel = "BMP"),
+    TIFF("tiff", "TIFF · Lossless", "image/tiff", usesFfmpeg = true, simpleLabel = "TIFF"),
+    ICO("ico", "ICO · Icon", "image/x-icon", simpleLabel = "ICO"),
+    TGA("tga", "TGA · Targa", "image/x-tga", simpleLabel = "TGA"),
+    PPM("ppm", "PPM · Netpbm", "image/x-portable-pixmap", simpleLabel = "PPM"),
     // Video
     MP4_H264("mp4", "MP4 · H.264", "video/mp4", usesFfmpeg = false, simpleLabel = "MP4"),
     MP4_HEVC("mp4", "MP4 · HEVC", "video/mp4", usesFfmpeg = false, simpleLabel = "MP4 (Smaller)"),

@@ -104,8 +104,8 @@ object FileInspector {
                 width = opts.outWidth.coerceAtLeast(0)
                 height = opts.outHeight.coerceAtLeast(0)
                 if (width == 0 || height == 0) {
-                    // HEIC or unusual image may still be readable via ImageDecoder on API 28+
-                    if (detectedExt !in setOf("heic", "heif", "avif")) {
+                    // Exotic formats (AVIF/HEIC/TIFF/TGA/PPM/ICO/QOI) are decoded via FFmpegKit fallback
+                    if (detectedExt !in setOf("heic", "heif", "avif", "tiff", "tif", "tga", "ppm", "pgm", "pbm", "ico", "qoi", "jp2", "j2k")) {
                         isCorrupt = true
                     }
                 }
@@ -238,6 +238,11 @@ object FileInspector {
                 b.copyOfRange(8, 12).toString(Charsets.US_ASCII) == "WAVE" -> "wav" to "WAV audio"
             u(0) == 0x47 && u(1) == 0x49 && u(2) == 0x46 -> "gif" to "GIF image"
             u(0) == 0x42 && u(1) == 0x4D -> "bmp" to "BMP image"
+            (u(0) == 0x49 && u(1) == 0x49 && u(2) == 0x2A && u(3) == 0x00) ||
+                (u(0) == 0x4D && u(1) == 0x4D && u(2) == 0x00 && u(3) == 0x2A) -> "tiff" to "TIFF image"
+            u(0) == 0x00 && u(1) == 0x00 && u(2) == 0x01 && u(3) == 0x00 -> "ico" to "ICO icon"
+            len >= 4 && b.copyOfRange(0, 4).toString(Charsets.US_ASCII) == "qoif" -> "qoi" to "QOI image"
+            u(0) == 0x50 && (u(1) == 0x36 || u(1) == 0x35 || u(1) == 0x34) -> "ppm" to "Netpbm image"
             u(0) == 0x25 && u(1) == 0x50 && u(2) == 0x44 && u(3) == 0x46 -> "pdf" to "PDF document"
             u(0) == 0x50 && u(1) == 0x4B && (u(2) == 0x03 || u(2) == 0x05) -> "zip" to "ZIP archive"
             u(0) == 0x1F && u(1) == 0x8B -> "gz" to "GZIP archive"
@@ -253,6 +258,7 @@ object FileInspector {
                 val brand = b.copyOfRange(8, 12).toString(Charsets.US_ASCII).lowercase(Locale.US)
                 when {
                     brand.startsWith("heic") || brand.startsWith("heix") || brand.startsWith("mif1") -> "heic" to "HEIF image"
+                    brand.startsWith("avif") || brand.startsWith("avis") -> "avif" to "AVIF image"
                     brand.startsWith("m4a") -> "m4a" to "M4A audio"
                     brand.startsWith("qt") -> "mov" to "QuickTime video"
                     else -> "mp4" to "MP4 media"
@@ -263,7 +269,7 @@ object FileInspector {
     }
 
     private fun categorize(mime: String, ext: String): FileCategory = when {
-        mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "gif", "avif") ->
+        mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "jpe", "png", "webp", "heic", "heif", "bmp", "dib", "gif", "avif", "tiff", "tif", "ico", "tga", "ppm", "pgm", "pbm", "dng", "raw", "cr2", "nef", "arw", "jp2", "j2k", "qoi", "pcx") ->
             FileCategory.IMAGE
         mime.startsWith("video/") || ext in setOf("mp4", "mov", "mkv", "webm", "avi", "flv", "3gp", "m4v") ->
             FileCategory.VIDEO
@@ -277,10 +283,18 @@ object FileInspector {
     }
 
     private fun mimeForExt(ext: String): String = when (ext.lowercase(Locale.US)) {
-        "jpg", "jpeg" -> "image/jpeg"
+        "jpg", "jpeg", "jpe" -> "image/jpeg"
         "png" -> "image/png"
         "webp" -> "image/webp"
+        "avif" -> "image/avif"
         "heic", "heif" -> "image/heic"
+        "bmp", "dib" -> "image/bmp"
+        "tiff", "tif" -> "image/tiff"
+        "ico" -> "image/x-icon"
+        "tga" -> "image/x-tga"
+        "ppm", "pgm", "pbm" -> "image/x-portable-pixmap"
+        "qoi" -> "image/qoi"
+        "jp2", "j2k" -> "image/jp2"
         "gif" -> "image/gif"
         "mp4", "m4v" -> "video/mp4"
         "mov" -> "video/quicktime"

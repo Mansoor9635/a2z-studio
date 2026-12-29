@@ -48,16 +48,29 @@ class PreferencesRepository(private val context: Context) {
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
         val SHOW_TECH = booleanPreferencesKey("show_technical_details")
-        val PINNED = stringSetPreferencesKey("pinned_tools")
+        val PINNED_ORDERED = stringPreferencesKey("pinned_tools_ordered")
+        val PINNED = stringSetPreferencesKey("pinned_tools") // legacy fallback only
         fun lastPreset(toolId: ToolId) = stringPreferencesKey("last_preset_${toolId.name}")
         fun lastFormat(toolId: ToolId) = stringPreferencesKey("last_format_${toolId.name}")
     }
 
+    private fun parseOrderedPins(orderedRaw: String?, legacySet: Set<String>?): List<ToolId> {
+        val parsed = if (!orderedRaw.isNullOrBlank()) {
+            orderedRaw.split(',').mapNotNull { runCatching { ToolId.valueOf(it.trim()) }.getOrNull() }
+        } else if (legacySet != null) {
+            legacySet.mapNotNull { runCatching { ToolId.valueOf(it) }.getOrNull() }
+        } else {
+            emptyList()
+        }
+        val result = parsed.distinct().toMutableList()
+        UserPrefs.DEFAULT_PINNED.forEach { fallback ->
+            if (result.size < 5 && fallback !in result) result.add(fallback)
+        }
+        return result.take(5)
+    }
+
     val prefs: Flow<UserPrefs> = context.dataStore.data.map { p ->
         val theme = runCatching { ThemeMode.valueOf(p[Keys.THEME] ?: ThemeMode.SYSTEM.name) }.getOrDefault(ThemeMode.SYSTEM)
-        val pinnedNames = p[Keys.PINNED]
-        val pinned = if (pinnedNames == null) UserPrefs.DEFAULT_PINNED
-        else pinnedNames.mapNotNull { name -> runCatching { ToolId.valueOf(name) }.getOrNull() }
         UserPrefs(
             themeMode = theme,
             dynamicColor = p[Keys.DYNAMIC] ?: false,
@@ -66,7 +79,7 @@ class PreferencesRepository(private val context: Context) {
             hapticsEnabled = p[Keys.HAPTICS] ?: true,
             reducedMotionOverride = p[Keys.REDUCED_MOTION] ?: false,
             showTechnicalDetails = p[Keys.SHOW_TECH] ?: false,
-            pinnedTools = pinned.ifEmpty { UserPrefs.DEFAULT_PINNED }
+            pinnedTools = parseOrderedPins(p[Keys.PINNED_ORDERED], p[Keys.PINNED])
         )
     }
 
@@ -98,11 +111,50 @@ class PreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.SHOW_TECH] = enabled }
     }
 
+    suspend fun setPinnedSlot(slotIndex: Int, toolId: ToolId) {
+        context.dataStore.edit { p ->
+            val list = parseOrderedPins(p[Keys.PINNED_ORDERED], p[Keys.PINNED]).toMutableList()
+            val idx = slotIndex.coerceIn(0, 4)
+            val existingIdx = list.indexOf(toolId)
+            if (existingIdx >= 0 && existingIdx != idx) {
+                // Swap slots so users never end up with duplicate tiles!
+                list[existingIdx] = list[idx]
+            }
+            list[idx] = toolId
+            p[Keys.PINNED_ORDERED] = list.joinToString(",") { it.name }
+        }
+    }
+
+    suspend fun swapPinnedSlots(a: Int, b: Int) {
+        context.dataStore.edit { p ->
+            val list = parseOrderedPins(p[Keys.PINNED_ORDERED], p[Keys.PINNED]).toMutableList()
+            if (a in list.indices && b in list.indices && a != b) {
+                val tmp = list[a]
+                list[a] = list[b]
+                list[b] = tmp
+                p[Keys.PINNED_ORDERED] = list.joinToString(",") { it.name }
+            }
+        }
+    }
+
+    suspend fun resetPinnedTools() {
+        context.dataStore.edit { p ->
+            p[Keys.PINNED_ORDERED] = UserPrefs.DEFAULT_PINNED.joinToString(",") { it.name }
+        }
+    }
+
     suspend fun togglePin(toolId: ToolId) {
         context.dataStore.edit { p ->
-            val current = (p[Keys.PINNED] ?: UserPrefs.DEFAULT_PINNED.map { it.name }.toSet()).toMutableSet()
-            if (!current.remove(toolId.name)) current.add(toolId.name)
-            p[Keys.PINNED] = current
+            val list = parseOrderedPins(p[Keys.PINNED_ORDERED], p[Keys.PINNED]).toMutableList()
+            val existingIdx = list.indexOf(toolId)
+            if (existingIdx >= 0) {
+                val replacement = UserPrefs.DEFAULT_PINNED.firstOrNull { it !in list }
+                    ?: ToolId.entries.first { it !in list }
+                list[existingIdx] = replacement
+            } else {
+                list[list.lastIndex] = toolId
+            }
+            p[Keys.PINNED_ORDERED] = list.joinToString(",") { it.name }
         }
     }
 

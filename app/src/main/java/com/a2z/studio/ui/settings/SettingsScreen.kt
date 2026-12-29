@@ -104,10 +104,15 @@ fun SettingsScreen(
 
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = AdaptiveSpace.lg, end = AdaptiveSpace.lg, top = AdaptiveSpace.lg, bottom = 72.dp),
-            verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)
+            contentPadding = PaddingValues(
+                start = AdaptiveSpace.screenH,
+                end = AdaptiveSpace.screenH,
+                top = AdaptiveSpace.topPad,
+                bottom = AdaptiveSpace.plainBottomClearance
+            ),
+            verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.itemGap)
         ) {
-            item { Text("APPEARANCE", style = AdaptiveType.section, color = c.ink3) }
+            item { Text("APPEARANCE", style = AdaptiveType.section, color = c.ink3, modifier = Modifier.padding(top = AdaptiveSpace.xs)) }
             item {
                 AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -144,7 +149,7 @@ fun SettingsScreen(
                 }
             }
 
-            item { Text("PROCESSING & SAFETY", style = AdaptiveType.section, color = c.ink3) }
+            item { Text("PROCESSING & SAFETY", style = AdaptiveType.section, color = c.ink3, modifier = Modifier.padding(top = AdaptiveSpace.sm)) }
             item {
                 AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -182,7 +187,7 @@ fun SettingsScreen(
                 }
             }
 
-            item { Text("STORAGE", style = AdaptiveType.section, color = c.ink3) }
+            item { Text("STORAGE", style = AdaptiveType.section, color = c.ink3, modifier = Modifier.padding(top = AdaptiveSpace.sm)) }
             item {
                 AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -236,7 +241,7 @@ fun SettingsScreen(
                 }
             }
 
-            item { Text("APP UPDATES", style = AdaptiveType.section, color = c.ink3) }
+            item { Text("APP UPDATES", style = AdaptiveType.section, color = c.ink3, modifier = Modifier.padding(top = AdaptiveSpace.sm)) }
             item {
                 AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                     Crossfade(
@@ -402,7 +407,7 @@ fun SettingsScreen(
                 }
             }
 
-            item { Text("PRIVACY & ABOUT", style = AdaptiveType.section, color = c.ink3) }
+            item { Text("PRIVACY & ABOUT", style = AdaptiveType.section, color = c.ink3, modifier = Modifier.padding(top = AdaptiveSpace.sm)) }
             item {
                 AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(6.dp)) {
