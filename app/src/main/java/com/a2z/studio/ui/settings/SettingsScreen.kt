@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,9 +44,11 @@ import com.a2z.studio.designsystem.AdaptiveTheme
 import com.a2z.studio.designsystem.AdaptiveType
 import com.a2z.studio.engine.CapabilityRegistry
 import com.a2z.studio.engine.Formatters
+import com.a2z.studio.engine.HumanLabels
 import com.a2z.studio.engine.SafeFileStore
 import com.a2z.studio.engine.UpdateState
 import com.a2z.studio.model.DeviceStatus
+import com.a2z.studio.model.SmartPreset
 import com.a2z.studio.model.ThemeMode
 import com.a2z.studio.ui.components.AdaptiveSwitch
 import com.a2z.studio.ui.components.AdaptiveTile
@@ -70,15 +73,18 @@ fun SettingsScreen(
     onThemeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onStripExifChange: (Boolean) -> Unit,
+    onDefaultPresetChange: (SmartPreset) -> Unit = {},
     onMaxParallelChange: (Int) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
     onShowTechnicalChange: (Boolean) -> Unit,
+    onResetPreferences: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val toast = LocalToastController.current
     val c = AdaptiveTheme.colors
+    var showResetConfirm by remember { mutableStateOf(false) }
     // Only load FFmpeg/MediaCodec diagnostics when user explicitly enables technical details!
     val caps by androidx.compose.runtime.produceState<com.a2z.studio.model.CodecCapabilities?>(null, prefs.showTechnicalDetails) {
         if (prefs.showTechnicalDetails) {
@@ -149,10 +155,18 @@ fun SettingsScreen(
                 }
             }
 
-            item { Text("PROCESSING & SAFETY", style = AdaptiveType.section, color = c.ink3, modifier = Modifier.padding(top = AdaptiveSpace.sm)) }
+            item { Text("DEFAULTS & PROCESSING", style = AdaptiveType.section, color = c.ink3, modifier = Modifier.padding(top = AdaptiveSpace.sm)) }
             item {
                 AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Default quality preset", style = AdaptiveType.bodyStrong, color = c.ink)
+                        val defaultPresets = listOf(SmartPreset.SMALLEST, SmartPreset.BALANCED, SmartPreset.BEST_QUALITY)
+                        GlidingSegmentedControl(
+                            labels = defaultPresets.map { HumanLabels.presetLabel(it) },
+                            selectedIndex = defaultPresets.indexOf(prefs.defaultPreset).coerceAtLeast(1),
+                            onSelect = { idx -> onDefaultPresetChange(defaultPresets[idx]) }
+                        )
+                        HorizontalDivider(color = c.hairline)
                         ToggleRow(
                             title = "Remove location & photo info",
                             subtitle = "Protect privacy when saving or sharing files",
@@ -421,11 +435,26 @@ fun SettingsScreen(
                             color = c.ink2
                         )
                         HorizontalDivider(color = c.hairline, modifier = Modifier.padding(vertical = 4.dp))
-                        Text(
-                            "A2Z Studio · v${com.a2z.studio.BuildConfig.VERSION_NAME}",
-                            style = AdaptiveType.label,
-                            color = c.ink3
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "A2Z Studio · v${com.a2z.studio.BuildConfig.VERSION_NAME}",
+                                style = AdaptiveType.label,
+                                color = c.ink3
+                            )
+                            Text(
+                                "Reset preferences",
+                                style = AdaptiveType.labelStrong,
+                                color = c.err,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { showResetConfirm = true }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                         if (prefs.showTechnicalDetails) {
                             HorizontalDivider(color = c.hairline, modifier = Modifier.padding(vertical = 4.dp))
                             Text(
@@ -438,6 +467,24 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showResetConfirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("Reset preferences?") },
+            text = { Text("Restores default theme, shortcuts, quality preset, and search suggestions. Your saved files and history are not affected.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    showResetConfirm = false
+                    onResetPreferences()
+                    toast.show("Preferences reset", ToastTone.SUCCESS)
+                }) { Text("Reset") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 

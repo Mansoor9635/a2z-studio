@@ -29,13 +29,18 @@ data class AdaptiveColors(
     val surface: Color,
     val surface2: Color,
     val surface3: Color,
+    val searchSurface: Color,
     val hairline: Color,
     val ink: Color,
     val ink2: Color,
     val ink3: Color,
+    val inkDisabled: Color,
     val accent: Color,
     val accentInk: Color,
     val accentSoft: Color,
+    val selectedBg: Color,
+    val pressedBg: Color,
+    val focusRing: Color,
     val glass: Color,
     val glassRim: Color,
     val image: CategoryPalette,
@@ -53,61 +58,71 @@ data class AdaptiveColors(
 
 val LightAdaptiveColors = AdaptiveColors(
     isDark = false,
-    canvas = Color(0xFFF4F5F7),
+    canvas = Color(0xFFF5F6F8),
     surface = Color(0xFFFFFFFF),
-    surface2 = Color(0xFFECEEF2),
-    surface3 = Color(0xFFE3E6EC),
-    hairline = Color(0x14111419),
-    ink = Color(0xFF111419),
-    ink2 = Color(0xFF4B5361),
-    ink3 = Color(0xFF646D7C),
-    accent = Color(0xFF1F5EFF),
+    surface2 = Color(0xFFECEEF3),
+    surface3 = Color(0xFFE2E5EC),
+    searchSurface = Color(0xFFECEEF3),
+    hairline = Color(0xFFE2E5EC),
+    ink = Color(0xFF14171F),
+    ink2 = Color(0xFF4B5262),
+    ink3 = Color(0xFF606879),
+    inkDisabled = Color(0xFF98A0B0),
+    accent = Color(0xFF2F54B8),
     accentInk = Color(0xFFFFFFFF),
-    accentSoft = Color(0x1A1F5EFF),
+    accentSoft = Color(0x182F54B8),
+    selectedBg = Color(0x142F54B8),
+    pressedBg = Color(0x0D14171F),
+    focusRing = Color(0xFF2F54B8),
     glass = Color(0xF5FFFFFF),
-    glassRim = Color(0x1C111419),
-    image = CategoryPalette(ink = Color(0xFF0F766E), container = Color(0x1C0F766E)),
-    video = CategoryPalette(ink = Color(0xFF1D4ED8), container = Color(0x1A1D4ED8)),
-    audio = CategoryPalette(ink = Color(0xFF9A4A06), container = Color(0x1CB45309)),
-    document = CategoryPalette(ink = Color(0xFFBE123C), container = Color(0x1ABE123C)),
-    archive = CategoryPalette(ink = Color(0xFF3F6212), container = Color(0x1F4D7C0F)),
-    ok = Color(0xFF047857),
-    okBg = Color(0x1A047857),
-    warn = Color(0xFF92400E),
-    warnBg = Color(0x1FD97706),
-    err = Color(0xFFB91C1C),
-    errBg = Color(0x1AB91C1C)
+    glassRim = Color(0x1814171F),
+    image = CategoryPalette(ink = Color(0xFF0E7565), container = Color(0x170E7565)),
+    video = CategoryPalette(ink = Color(0xFF2F54B8), container = Color(0x162F54B8)),
+    audio = CategoryPalette(ink = Color(0xFF6443B5), container = Color(0x166443B5)),
+    document = CategoryPalette(ink = Color(0xFFB4284E), container = Color(0x16B4284E)),
+    archive = CategoryPalette(ink = Color(0xFF4A6F18), container = Color(0x184A6F18)),
+    ok = Color(0xFF087451),
+    okBg = Color(0x17087451),
+    warn = Color(0xFF8F4E08),
+    warnBg = Color(0x1FD98A1A),
+    err = Color(0xFFB4232E),
+    errBg = Color(0x18B4232E)
 )
 
 val DarkAdaptiveColors = AdaptiveColors(
     isDark = true,
-    canvas = Color(0xFF0D0F12),
-    surface = Color(0xFF15181E),
-    surface2 = Color(0xFF1E222B),
-    surface3 = Color(0xFF272C37),
-    hairline = Color(0x14FFFFFF),
-    ink = Color(0xFFF2F4F8),
-    ink2 = Color(0xFFB3BAC7),
-    ink3 = Color(0xFF8D96A8),
-    accent = Color(0xFF5C8BFF),
-    accentInk = Color(0xFF071024),
-    accentSoft = Color(0x295C8BFF),
-    glass = Color(0xF2171B22),
-    glassRim = Color(0x28FFFFFF),
-    image = CategoryPalette(ink = Color(0xFF5EEAD4), container = Color(0x245EEAD4)),
-    video = CategoryPalette(ink = Color(0xFF93C5FD), container = Color(0x2493C5FD)),
-    audio = CategoryPalette(ink = Color(0xFFFCD34D), container = Color(0x24FCD34D)),
-    document = CategoryPalette(ink = Color(0xFFFDA4AF), container = Color(0x24FDA4AF)),
-    archive = CategoryPalette(ink = Color(0xFFBEF264), container = Color(0x21BEF264)),
-    ok = Color(0xFF6EE7B7),
-    okBg = Color(0x246EE7B7),
-    warn = Color(0xFFFCD34D),
-    warnBg = Color(0x24FCD34D),
-    err = Color(0xFFFCA5A5),
-    errBg = Color(0x24FCA5A5)
+    canvas = Color(0xFF101114),
+    surface = Color(0xFF171A21),
+    surface2 = Color(0xFF222633),
+    surface3 = Color(0xFF282C36),
+    searchSurface = Color(0xFF222633),
+    hairline = Color(0xFF292D36),
+    ink = Color(0xFFF4F6FA),
+    ink2 = Color(0xFFA0A6B4),
+    ink3 = Color(0xFF8C93A3),
+    inkDisabled = Color(0xFF5D6475),
+    accent = Color(0xFFB3C8FA),
+    accentInk = Color(0xFF101727),
+    accentSoft = Color(0x24B3C8FA),
+    selectedBg = Color(0x1FB3C8FA),
+    pressedBg = Color(0x14FFFFFF),
+    focusRing = Color(0xFFB3C8FA),
+    glass = Color(0xF0171A21),
+    glassRim = Color(0xFF2E3340),
+    image = CategoryPalette(ink = Color(0xFF5CD5BC), container = Color(0x1F5CD5BC)),
+    video = CategoryPalette(ink = Color(0xFFB3C8FA), container = Color(0x20B3C8FA)),
+    audio = CategoryPalette(ink = Color(0xFFC4B5FD), container = Color(0x20C4B5FD)),
+    document = CategoryPalette(ink = Color(0xFFEE7884), container = Color(0x20EE7884)),
+    archive = CategoryPalette(ink = Color(0xFFC7E88A), container = Color(0x1EC7E88A)),
+    ok = Color(0xFF5CD5BC),
+    okBg = Color(0x1F5CD5BC),
+    warn = Color(0xFFE6B35C),
+    warnBg = Color(0x20E6B35C),
+    err = Color(0xFFEE7884),
+    errBg = Color(0x20EE7884)
 )
 
-/** Unified 8dp spatial grid tokens used identically across every screen. */
+/** Unified 4dp/8dp spatial grid tokens used identically across every screen. */
 object AdaptiveSpace {
     val xs = 4.dp
     val sm = 8.dp
@@ -118,13 +133,13 @@ object AdaptiveSpace {
     val minTouch = 48.dp
 
     // Canonical layout rhythm tokens
-    val screenH = 16.dp
+    val screenH = 20.dp
     val topPad = 12.dp
-    val sectionGap = 20.dp
-    val headerToBody = 8.dp
+    val sectionGap = 24.dp
+    val headerToBody = 12.dp
     val itemGap = 12.dp
     val cardPad = 16.dp
-    val dockBottomClearance = 120.dp
+    val dockBottomClearance = 118.dp
     val sheetBottomClearance = 112.dp
     val plainBottomClearance = 36.dp
 }
@@ -134,6 +149,7 @@ object AdaptiveRadius {
     val hero = 24.dp
     val tile = 20.dp
     val tileLg = 22.dp
+    val search = 20.dp
     val control = 16.dp
     val chip = 14.dp
     val pill = 999.dp
@@ -170,15 +186,18 @@ object AdaptiveType {
     )
 
     val heroMetric = style(32f, 40f, FontWeight.Bold, -0.8f, tabular = true)
+    val heroTitle = style(28f, 34f, FontWeight.Bold, -0.6f)
     val metric = style(22f, 30f, FontWeight.Bold, -0.4f, tabular = true)
-    val display = style(24f, 32f, FontWeight.Bold, -0.5f)
-    val titleLg = style(18f, 26f, FontWeight.Bold, -0.3f)
-    val title = style(15f, 22f, FontWeight.SemiBold, -0.15f)
-    val body = style(14f, 21f, FontWeight.Normal)
-    val bodyStrong = style(14f, 21f, FontWeight.SemiBold)
-    val label = style(12.5f, 18f, FontWeight.Medium)
-    val labelStrong = style(12.5f, 18f, FontWeight.SemiBold)
-    val section = style(12f, 18f, FontWeight.SemiBold, 0.7f)
+    val display = style(26f, 32f, FontWeight.SemiBold, -0.5f)
+    val sectionTitle = style(18f, 24f, FontWeight.SemiBold, -0.25f)
+    val titleLg = style(18f, 25f, FontWeight.SemiBold, -0.25f)
+    val title = style(15.5f, 21f, FontWeight.SemiBold, -0.15f)
+    val body = style(14.5f, 21f, FontWeight.Normal)
+    val bodyStrong = style(14.5f, 21f, FontWeight.SemiBold)
+    val label = style(13f, 18f, FontWeight.Medium)
+    val labelStrong = style(13f, 18f, FontWeight.SemiBold)
+    val navLabel = style(12f, 16f, FontWeight.Medium)
+    val section = style(12f, 17f, FontWeight.SemiBold, 0.7f)
     val tabular = style(12.5f, 18f, FontWeight.Medium, tabular = true)
 }
 

@@ -15,7 +15,6 @@ import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import java.io.File
 import java.io.InputStream
 import java.util.Locale
-import java.util.zip.ZipInputStream
 
 /**
  * Streams headers and metadata only (never loads large files into memory).
@@ -154,18 +153,14 @@ object FileInspector {
                 if (detectedExt == "zip") {
                     runCatching {
                         resolver.openInputStream(uri)?.use { stream ->
-                            ZipInputStream(stream).use { zis ->
+                            org.apache.commons.compress.archivers.zip.ZipArchiveInputStream(stream).use { zis ->
                                 var count = 0
                                 while (count < 2000) {
                                     val entry = zis.nextEntry ?: break
                                     count++
-                                    // Encrypted entry flag check (general purpose bit 0)
-                                    val extra = runCatching {
-                                        val f = entry.javaClass.getDeclaredField("flag")
-                                        f.isAccessible = true
-                                        (f.getInt(entry) and 1) != 0
-                                    }.getOrDefault(false)
-                                    if (extra) isPasswordProtected = true
+                                    if (entry.generalPurposeBit?.usesEncryption() == true) {
+                                        isPasswordProtected = true
+                                    }
                                 }
                                 archiveEntries = count
                             }

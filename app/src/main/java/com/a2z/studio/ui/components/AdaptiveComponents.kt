@@ -96,18 +96,16 @@ fun categoryIcon(cat: FileCategory): ImageVector = when (cat) {
 }
 
 fun toolIcon(id: ToolId): ImageVector = when (id) {
-    ToolId.IMAGE_COMPRESS, ToolId.IMAGE_CONVERT -> AdaptiveIcons.Image
+    ToolId.IMAGE_COMPRESS, ToolId.VIDEO_COMPRESS, ToolId.AUDIO_COMPRESS, ToolId.PDF_COMPRESS -> AdaptiveIcons.Compress
+    ToolId.IMAGE_CONVERT, ToolId.VIDEO_CONVERT, ToolId.AUDIO_CONVERT -> AdaptiveIcons.Convert
     ToolId.IMAGE_RESIZE -> AdaptiveIcons.Crop
     ToolId.IMAGE_TRANSFORM -> AdaptiveIcons.Rotate
     ToolId.IMAGES_TO_PDF -> AdaptiveIcons.Document
-    ToolId.VIDEO_COMPRESS, ToolId.VIDEO_CONVERT -> AdaptiveIcons.Video
     ToolId.VIDEO_TRIM -> AdaptiveIcons.Scissors
     ToolId.VIDEO_EXTRACT_AUDIO -> AdaptiveIcons.Audio
     ToolId.VIDEO_TO_GIF -> AdaptiveIcons.Video
     ToolId.VIDEO_FRAME_GRAB -> AdaptiveIcons.Image
-    ToolId.AUDIO_COMPRESS, ToolId.AUDIO_CONVERT -> AdaptiveIcons.Audio
     ToolId.AUDIO_TRIM -> AdaptiveIcons.Scissors
-    ToolId.PDF_COMPRESS -> AdaptiveIcons.Document
     ToolId.PDF_MERGE -> AdaptiveIcons.Merge
     ToolId.PDF_SPLIT -> AdaptiveIcons.Split
     ToolId.PDF_ROTATE -> AdaptiveIcons.Rotate
@@ -199,7 +197,7 @@ fun CategoryIconBadge(
 enum class DockTab(val route: String, val label: String, val icon: ImageVector) {
     HOME("home", "Home", AdaptiveIcons.Home),
     TOOLS("tools", "Tools", AdaptiveIcons.Grid),
-    QUEUE("queue", "Queue", AdaptiveIcons.Queue),
+    QUEUE("queue", "Activity", AdaptiveIcons.Queue),
     HISTORY("history", "History", AdaptiveIcons.History)
 }
 
@@ -330,7 +328,9 @@ fun FrostedGlassDock(
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = tab.label,
-                                    style = AdaptiveType.labelStrong,
+                                    style = AdaptiveType.navLabel.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                    ),
                                     color = tint,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis

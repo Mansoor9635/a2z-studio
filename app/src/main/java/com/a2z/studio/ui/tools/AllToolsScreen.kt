@@ -45,7 +45,10 @@ import com.a2z.studio.designsystem.AdaptiveSpace
 import com.a2z.studio.designsystem.AdaptiveTheme
 import com.a2z.studio.designsystem.AdaptiveType
 import com.a2z.studio.engine.CapabilityRegistry
+import com.a2z.studio.engine.HumanLabels
+import com.a2z.studio.engine.IntentSearchEngine
 import com.a2z.studio.model.FileCategory
+import com.a2z.studio.model.OutputFormat
 import com.a2z.studio.model.SavedPreset
 import com.a2z.studio.model.ToolId
 import com.a2z.studio.ui.components.AdaptiveTile
@@ -59,9 +62,10 @@ import com.a2z.studio.ui.components.toolIcon
 fun AllToolsScreen(
     pinnedTools: List<ToolId>,
     savedPresets: List<SavedPreset>,
+    usageCounts: Map<ToolId, Int> = emptyMap(),
     autoFocusSearch: Boolean = false,
     onAutoFocusConsumed: () -> Unit = {},
-    onSelectTool: (ToolId) -> Unit,
+    onSelectTool: (ToolId, OutputFormat?) -> Unit,
     onApplySavedPreset: (SavedPreset) -> Unit,
     onDeletePreset: (String) -> Unit,
     onTogglePin: (ToolId) -> Unit
@@ -71,6 +75,7 @@ fun AllToolsScreen(
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
     var selectedCategory by remember { mutableStateOf<FileCategory?>(null) }
+    var pinnedOnly by remember { mutableStateOf(false) }
     val caps by androidx.compose.runtime.produceState<com.a2z.studio.model.CodecCapabilities?>(null, showTech) {
         if (showTech) {
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -79,22 +84,45 @@ fun AllToolsScreen(
         }
     }
 
-    val filtered = remember(query, selectedCategory) {
-        val q = query.trim().lowercase()
-        ToolId.entries.filter { t ->
+    val intentMatchByTool = remember(query, usageCounts) {
+        if (query.isBlank()) emptyMap()
+        else IntentSearchEngine.search(query, usageCounts = usageCounts, limit = 16).associateBy { it.toolId }
+    }
+
+    val recentTools = remember(usageCounts) {
+        usageCounts.entries
+            .filter { it.value > 0 }
+            .sortedByDescending { it.value }
+            .map { it.key }
+            .take(5)
+    }
+
+    val filtered = remember(query, selectedCategory, pinnedOnly, pinnedTools, intentMatchByTool) {
+        val base = if (query.isBlank()) {
+            ToolId.entries
+        } else {
+            intentMatchByTool.values.sortedByDescending { it.score }.map { it.toolId }
+        }
+        base.filter { t ->
             (selectedCategory == null || t.category == selectedCategory) &&
-                (q.isEmpty() || t.title.lowercase().contains(q) || t.description.lowercase().contains(q) || t.category.label.lowercase().contains(q))
+                (!pinnedOnly || t in pinnedTools)
         }
     }
 
-    LazyColumn(
+    androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(c.canvas)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+    ) {
+        val isWide = maxWidth >= 600.dp
+        val horizPad = if (isWide) 24.dp else AdaptiveSpace.screenH
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = AdaptiveSpace.screenH,
-            end = AdaptiveSpace.screenH,
+            start = horizPad,
+            end = horizPad,
             top = AdaptiveSpace.topPad,
             bottom = AdaptiveSpace.dockBottomClearance
         ),
@@ -104,7 +132,7 @@ fun AllToolsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("All tools", style = AdaptiveType.display, color = c.ink)
                 Text(
-                    "${ToolId.entries.size} tools",
+                    "${ToolId.entries.size} tools \u00B7 Everything runs on your device",
                     style = AdaptiveType.label,
                     color = c.ink3
                 )
@@ -115,13 +143,13 @@ fun AllToolsScreen(
         item {
             ExpandingSearchBar(
                 state = queryState,
-                placeholder = "Search compress, GIF, MKV, PDF, 7z\u2026",
+                placeholder = "What do you want to do?",
                 autoFocus = autoFocusSearch,
                 onAutoFocusConsumed = onAutoFocusConsumed
             )
         }
 
-        // Category Filter Chips
+        // Category Filter Chips (+ Pinned filter)
         item {
             Row(
                 modifier = Modifier
@@ -129,10 +157,51 @@ fun AllToolsScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChipPill("All", selectedCategory == null) { selectedCategory = null }
+                FilterChipPill("All", selectedCategory == null && !pinnedOnly) {
+                    selectedCategory = null; pinnedOnly = false
+                }
+                if (pinnedTools.isNotEmpty()) {
+                    FilterChipPill("Pinned", pinnedOnly) {
+                        pinnedOnly = !pinnedOnly
+                        if (pinnedOnly) selectedCategory = null
+                    }
+                }
                 FileCategory.entries.forEach { cat ->
-                    FilterChipPill(cat.plural, selectedCategory == cat) {
+                    FilterChipPill(cat.plural, selectedCategory == cat && !pinnedOnly) {
+                        pinnedOnly = false
                         selectedCategory = if (selectedCategory == cat) null else cat
+                    }
+                }
+            }
+        }
+
+        // Recently used tools quick strip
+        if (recentTools.isNotEmpty() && query.isBlank() && selectedCategory == null && !pinnedOnly) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("RECENTLY USED", style = AdaptiveType.section, color = c.ink3)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        recentTools.forEach { rt ->
+                            val copy = HumanLabels.forTool(rt)
+                            AdaptiveTile(
+                                onClick = { onSelectTool(rt, null) },
+                                cornerRadius = AdaptiveRadius.control
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CategoryIconBadge(rt.category, toolIcon(rt), size = 28.dp, iconSize = 14.dp, cornerRadius = 8.dp)
+                                    Text(copy.title, style = AdaptiveType.labelStrong, color = c.ink, maxLines = 1)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -187,9 +256,9 @@ fun AllToolsScreen(
                     tone = CalloutTone.NEUTRAL,
                     icon = AdaptiveIcons.Search,
                     title = "No matching tools",
-                    message = "Nothing matched \"$query\". Clear your search or switch category filter.",
-                    primaryLabel = "Clear search",
-                    onPrimary = { queryState.clearText(); selectedCategory = null }
+                    message = if (pinnedOnly && query.isBlank()) "No pinned tools match this filter." else "Nothing matched \"$query\". Try everyday words like \"make photo smaller\" or \"MP4 to MP3\".",
+                    primaryLabel = "Show all tools",
+                    onPrimary = { queryState.clearText(); selectedCategory = null; pinnedOnly = false }
                 )
             }
         } else {
@@ -214,6 +283,8 @@ fun AllToolsScreen(
                                 )
                             }
                             val pinned = tool in pinnedTools
+                            val human = HumanLabels.forTool(tool)
+                            val matchedFmt = intentMatchByTool[tool]?.suggestedFormat
                             val badgeText = if (!showTech) null else when {
                                 tool == ToolId.VIDEO_COMPRESS && caps?.hasHwH264 == true -> "HW Media3"
                                 tool in setOf(ToolId.VIDEO_TO_GIF, ToolId.AUDIO_CONVERT, ToolId.AUDIO_COMPRESS, ToolId.AUDIO_TRIM) -> "FFmpeg LGPL"
@@ -224,10 +295,10 @@ fun AllToolsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .sizeIn(minHeight = 72.dp)
-                                    .clickable { onSelectTool(tool) }
+                                    .clickable { onSelectTool(tool, matchedFmt) }
                                     .padding(horizontal = 16.dp, vertical = 14.dp)
                                     .semantics {
-                                        contentDescription = "${tool.title}. ${tool.description}"
+                                        contentDescription = "${human.title}. ${human.subtitle}"
                                     },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -235,8 +306,17 @@ fun AllToolsScreen(
                                 CategoryIconBadge(tool.category, toolIcon(tool))
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(tool.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        if (badgeText != null) {
+                                        Text(human.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        if (matchedFmt != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                                                    .background(c.accentSoft)
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Text("\u2192 ${matchedFmt.simpleLabel}", style = AdaptiveType.labelStrong, color = c.accent, maxLines = 1)
+                                            }
+                                        } else if (badgeText != null) {
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(AdaptiveRadius.pill))
@@ -247,26 +327,33 @@ fun AllToolsScreen(
                                             }
                                         }
                                     }
-                                    Text(tool.description, style = AdaptiveType.body, color = c.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(human.subtitle, style = AdaptiveType.body, color = c.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                                 Box(
                                     modifier = Modifier
                                         .size(AdaptiveSpace.minTouch)
                                         .clip(CircleShape)
-                                        .background(if (pinned) c.accentSoft else c.surface2)
                                         .clickable { onTogglePin(tool) }
                                         .semantics {
                                             role = Role.Switch
-                                            contentDescription = if (pinned) "Unpin ${tool.title}" else "Pin ${tool.title} to Home"
+                                            contentDescription = if (pinned) "Unpin ${human.title}" else "Pin ${human.title} to Home"
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = AdaptiveIcons.Pin,
-                                        contentDescription = null,
-                                        tint = if (pinned) c.accent else c.ink3,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(if (pinned) c.accent else c.surface2),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = AdaptiveIcons.Pin,
+                                            contentDescription = null,
+                                            tint = if (pinned) c.accentInk else c.ink3,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -274,6 +361,7 @@ fun AllToolsScreen(
                 }
             }
         }
+    }
     }
 }
 

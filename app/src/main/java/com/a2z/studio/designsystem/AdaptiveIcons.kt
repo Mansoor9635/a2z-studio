@@ -454,4 +454,26 @@ object AdaptiveIcons {
             }
         }
     }
+
+    val Compress: ImageVector by lazy {
+        icon("Compress") {
+            stroke {
+                moveTo(4f, 10f); lineTo(9.5f, 10f); lineTo(9.5f, 4.5f)
+                moveTo(9.2f, 9.8f); lineTo(4f, 4.5f)
+                moveTo(20f, 14f); lineTo(14.5f, 14f); lineTo(14.5f, 19.5f)
+                moveTo(14.8f, 14.2f); lineTo(20f, 19.5f)
+            }
+        }
+    }
+
+    val Convert: ImageVector by lazy {
+        icon("Convert") {
+            stroke {
+                moveTo(5f, 8.5f); lineTo(19f, 8.5f)
+                moveTo(15.2f, 4.8f); lineTo(19f, 8.5f); lineTo(15.2f, 12.2f)
+                moveTo(19f, 15.5f); lineTo(5f, 15.5f)
+                moveTo(8.8f, 11.8f); lineTo(5f, 15.5f); lineTo(8.8f, 19.2f)
+            }
+        }
+    }
 }

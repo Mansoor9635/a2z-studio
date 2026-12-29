@@ -175,7 +175,8 @@ private fun A2ZRoot(
     val scope = rememberCoroutineScope()
     val toastController = remember { AdaptiveToastController() }
 
-    val jobs by container.jobs.jobs.collectAsState(initial = emptyList())
+    val jobsState by container.jobs.jobs.collectAsState(initial = null)
+    val jobs = jobsState.orEmpty()
     val savedPresets by container.jobs.savedPresets.collectAsState(initial = emptyList())
     val deviceStatus by container.concurrency.status.collectAsState()
 
@@ -285,28 +286,55 @@ private fun A2ZRoot(
         }
     }
 
+    /**
+     * File-first inspection on Home: keeps the user on Home so the hero smoothly transitions
+     * into the context-aware SelectedFilePanel with only relevant actions.
+     */
+    fun inspectOnHome(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        isInspecting = true
+        stagedTool = null
+        stagedPreset = null
+        stagedFormat = null
+        stagedAdvanced = null
+        currentTaskJobId = null
+        if (navController.currentDestination?.route != DockTab.HOME.route) {
+            navController.navigate(DockTab.HOME.route) {
+                popUpTo(DockTab.HOME.route) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+        scope.launch {
+            uris.forEach { uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            selectedFiles = uris.map { FileInspector.inspect(context, it) }
+            isInspecting = false
+        }
+    }
+
     LaunchedEffect(incomingUris) {
         if (incomingUris.isNotEmpty()) {
             onConsumeIncomingUris()
-            stagedTool = null
-            stagedPreset = null
-            stagedFormat = null
-            stagedAdvanced = null
-            inspectAndOpenTask(incomingUris, append = false, toolOverride = null)
+            inspectOnHome(incomingUris)
         }
     }
 
     val openDocsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
-            val append = navController.currentDestination?.route == "task" && selectedFiles.isNotEmpty()
-            inspectAndOpenTask(uris, append = append)
+            val onTask = navController.currentDestination?.route == "task"
+            if (onTask) inspectAndOpenTask(uris, append = selectedFiles.isNotEmpty())
+            else inspectOnHome(uris)
         }
     }
 
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         if (uris.isNotEmpty()) {
-            val append = navController.currentDestination?.route == "task" && selectedFiles.isNotEmpty()
-            inspectAndOpenTask(uris, append = append)
+            val onTask = navController.currentDestination?.route == "task"
+            if (onTask) inspectAndOpenTask(uris, append = selectedFiles.isNotEmpty())
+            else inspectOnHome(uris)
         }
     }
 
@@ -315,6 +343,21 @@ private fun A2ZRoot(
     val dockRoutes = remember { DockTab.entries.map { it.route }.toSet() }
     val activeQueueCount = remember(jobs) {
         jobs.count { it.status == com.a2z.studio.model.JobStatus.RUNNING || it.status == com.a2z.studio.model.JobStatus.QUEUED }
+    }
+    val recentFinished = remember(jobs) {
+        jobs.filter {
+            it.status == com.a2z.studio.model.JobStatus.COMPLETED ||
+                it.status == com.a2z.studio.model.JobStatus.PARTIAL_FAILURE ||
+                it.status == com.a2z.studio.model.JobStatus.OUTPUT_LARGER
+        }
+    }
+    val totalSavedBytes = remember(recentFinished) {
+        recentFinished
+            .filter { it.toolId != ToolId.ARCHIVE_EXTRACT && it.toolId != ToolId.CHECKSUM_HASH && it.toolId != ToolId.ARCHIVE_CREATE }
+            .sumOf { (it.totalInputBytes - it.totalOutputBytes).coerceAtLeast(0L) }
+    }
+    val toolUsageCounts = remember(recentFinished) {
+        recentFinished.groupingBy { it.toolId }.eachCount()
     }
     val reducedMotion = com.a2z.studio.designsystem.AdaptiveTheme.reducedMotion
     val canvasColor = com.a2z.studio.designsystem.AdaptiveTheme.colors.canvas
@@ -332,9 +375,11 @@ private fun A2ZRoot(
     }
 
     // Toast notification when a background job completes while user is on another screen.
+    // Guard against null initial Room emission so theme changes/rotation never fire phantom toasts.
     val knownFinishedIds = remember { mutableStateOf<Set<String>?>(null) }
-    LaunchedEffect(jobs, currentRoute) {
-        val finishedNow = jobs.filter {
+    LaunchedEffect(jobsState, currentRoute) {
+        val loadedJobs = jobsState ?: return@LaunchedEffect
+        val finishedNow = loadedJobs.filter {
             it.status == com.a2z.studio.model.JobStatus.COMPLETED ||
                 it.status == com.a2z.studio.model.JobStatus.OUTPUT_LARGER ||
                 it.status == com.a2z.studio.model.JobStatus.PARTIAL_FAILURE
@@ -412,30 +457,71 @@ private fun A2ZRoot(
                 Box(modifier = Modifier.fillMaxSize().background(canvasColor)) {
                     HomeScreen(
                         pinnedTools = prefs.pinnedTools,
-                        recentJobs = jobs,
-                        onPickFiles = {
-                            stagedTool = null; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
-                            openDocsLauncher.launch(arrayOf("*/*"))
-                        },
-                        onPickGallery = {
-                            stagedTool = null; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
+                        hasCustomPins = prefs.hasCustomPins,
+                        usageCounts = toolUsageCounts,
+                        recentSearches = prefs.recentSearches,
+                        selectedFiles = selectedFiles,
+                        isInspecting = isInspecting,
+                        recentResults = recentFinished,
+                        totalSavedBytes = totalSavedBytes,
+                        onPickPhotosVideos = {
                             galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                         },
-                        onOpenSearchTools = {
-                            autoFocusToolsSearch = true
+                        onPickDocuments = {
+                            openDocsLauncher.launch(arrayOf("*/*"))
+                        },
+                        onPickMultiple = {
+                            openDocsLauncher.launch(arrayOf("*/*"))
+                        },
+                        onClearSelectedFiles = { selectedFiles = emptyList() },
+                        onOpenAllTools = {
+                            autoFocusToolsSearch = false
                             onSelectTab(DockTab.TOOLS)
                         },
-                        onOpenTool = { tool ->
-                            stagedTool = tool; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
-                            selectedFiles = emptyList()
+                        onOpenHistory = { onSelectTab(DockTab.HISTORY) },
+                        onOpenTool = { tool, format, useSelectedFiles ->
+                            stagedTool = tool
+                            stagedPreset = null
+                            stagedFormat = format
+                            stagedAdvanced = null
+                            if (!useSelectedFiles) selectedFiles = emptyList()
                             currentTaskJobId = null
                             navController.navigate("task") { launchSingleTop = true }
                         },
                         onOpenResult = { id -> navController.navigate("result/$id") { launchSingleTop = true } },
+                        onOpenOutputFile = { item ->
+                            val file = java.io.File(item.filePath)
+                            if (!file.exists()) {
+                                toastController.show("This saved copy is no longer available", ToastTone.WARN)
+                            } else {
+                                val intent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(Uri.parse(item.contentUri), item.mimeType)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                runCatching { context.startActivity(Intent.createChooser(intent, "Open with")) }
+                                    .onFailure { toastController.show("No app found to open this file", ToastTone.WARN) }
+                            }
+                        },
+                        onShareOutputFile = { item ->
+                            val file = java.io.File(item.filePath)
+                            if (!file.exists()) {
+                                toastController.show("This saved copy is no longer available", ToastTone.WARN)
+                            } else {
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = item.mimeType
+                                    putExtra(Intent.EXTRA_STREAM, Uri.parse(item.contentUri))
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                runCatching { context.startActivity(Intent.createChooser(intent, "Share file")) }
+                                    .onFailure { toastController.show("Could not open share sheet", ToastTone.WARN) }
+                            }
+                        },
                         onOpenSettings = { navController.navigate("settings") { launchSingleTop = true } },
                         onSetPinnedSlot = { slot, tool -> scope.launch { container.prefs.setPinnedSlot(slot, tool) } },
                         onSwapPinnedSlots = { a, b -> scope.launch { container.prefs.swapPinnedSlots(a, b) } },
-                        onResetPinnedTools = { scope.launch { container.prefs.resetPinnedTools() } }
+                        onResetPinnedTools = { scope.launch { container.prefs.resetPinnedTools() } },
+                        onRecordSearch = { q -> scope.launch { container.prefs.recordSearch(q) } },
+                        onClearRecentSearches = { scope.launch { container.prefs.clearRecentSearches() } }
                     )
                     FrostedGlassDock(
                         activeRoute = DockTab.HOME.route,
@@ -452,10 +538,11 @@ private fun A2ZRoot(
                     AllToolsScreen(
                         pinnedTools = prefs.pinnedTools,
                         savedPresets = savedPresets,
+                        usageCounts = toolUsageCounts,
                         autoFocusSearch = autoFocusToolsSearch,
                         onAutoFocusConsumed = { autoFocusToolsSearch = false },
-                        onSelectTool = { tool ->
-                            stagedTool = tool; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
+                        onSelectTool = { tool, format ->
+                            stagedTool = tool; stagedPreset = null; stagedFormat = format; stagedAdvanced = null
                             selectedFiles = emptyList()
                             currentTaskJobId = null
                             navController.navigate("task") { launchSingleTop = true }
@@ -494,13 +581,21 @@ private fun A2ZRoot(
                     files = selectedFiles,
                     isInspecting = isInspecting,
                     initialTool = stagedTool,
-                    initialPreset = stagedPreset ?: remembered.first,
+                    initialPreset = stagedPreset ?: remembered.first ?: prefs.defaultPreset,
                     initialFormat = stagedFormat ?: remembered.second,
                     initialAdvanced = stagedAdvanced,
                     activeJob = activeJob,
                     stripExifDefault = prefs.stripExifDefault,
                     onAddMoreFiles = { openDocsLauncher.launch(arrayOf("*/*")) },
                     onRemoveFile = { uri -> selectedFiles = selectedFiles.filterNot { it.uriString == uri } },
+                    onMoveFile = { from, to ->
+                        if (from in selectedFiles.indices && to in selectedFiles.indices && from != to) {
+                            val mutable = selectedFiles.toMutableList()
+                            val item = mutable.removeAt(from)
+                            mutable.add(to, item)
+                            selectedFiles = mutable
+                        }
+                    },
                     onStartTask = { config: TaskConfig, password: String? ->
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifPrompted) {
                             notifPrompted = true
@@ -532,6 +627,7 @@ private fun A2ZRoot(
                     },
                     onOpenResult = { id ->
                         currentTaskJobId = null
+                        selectedFiles = emptyList()
                         navController.navigate("result/$id") {
                             popUpTo("task") { inclusive = true }
                         }
@@ -586,7 +682,15 @@ private fun A2ZRoot(
                         stagedTool = null; stagedPreset = null; stagedFormat = null; stagedAdvanced = null
                         inspectAndOpenTask(listOf(Uri.parse(item.contentUri)), append = false, toolOverride = null)
                     },
-                    onUpdateOutputs = { id, updated -> scope.launch { container.jobs.updateOutputs(id, updated) } }
+                    onUpdateOutputs = { id, updated -> scope.launch { container.jobs.updateOutputs(id, updated) } },
+                    onProcessAnother = {
+                        selectedFiles = emptyList()
+                        currentTaskJobId = null
+                        navController.navigate(DockTab.HOME.route) {
+                            popUpTo(DockTab.HOME.route) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    }
                 )
             }
 
@@ -595,6 +699,10 @@ private fun A2ZRoot(
                     HistoryScreen(
                         jobs = jobs,
                         onOpenResult = { id -> navController.navigate("result/$id") { launchSingleTop = true } },
+                        onRetryJob = { id ->
+                            container.jobs.retry(id)
+                            onSelectTab(DockTab.QUEUE)
+                        },
                         onDeleteJob = { id -> scope.launch { container.jobs.deleteHistory(id) } },
                         onClearAll = { scope.launch { container.jobs.clearFinished() } },
                         onPickFiles = { openDocsLauncher.launch(arrayOf("*/*")) }
@@ -621,10 +729,12 @@ private fun A2ZRoot(
                     onThemeChange = { m -> scope.launch { container.prefs.setThemeMode(m) } },
                     onDynamicColorChange = { v -> scope.launch { container.prefs.setDynamicColor(v) } },
                     onStripExifChange = { v -> scope.launch { container.prefs.setStripExif(v) } },
+                    onDefaultPresetChange = { p -> scope.launch { container.prefs.setDefaultPreset(p) } },
                     onMaxParallelChange = { v -> scope.launch { container.prefs.setMaxParallel(v) } },
                     onHapticsChange = { v -> scope.launch { container.prefs.setHaptics(v) } },
                     onReducedMotionChange = { v -> scope.launch { container.prefs.setReducedMotion(v) } },
                     onShowTechnicalChange = { v -> scope.launch { container.prefs.setShowTechnicalDetails(v) } },
+                    onResetPreferences = { scope.launch { container.prefs.resetAllPreferences() } },
                     onBack = safePopBack
                 )
             }

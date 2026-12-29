@@ -75,7 +75,8 @@ fun ResultScreen(
     onRetryFailed: (String) -> Unit,
     onDiscardOutput: (String) -> Unit,
     onChainOutput: (OutputItem) -> Unit,
-    onUpdateOutputs: (String, List<OutputItem>) -> Unit
+    onUpdateOutputs: (String, List<OutputItem>) -> Unit,
+    onProcessAnother: () -> Unit = onBack
 ) {
     val context = LocalContext.current
     val toast = LocalToastController.current
@@ -131,15 +132,15 @@ fun ResultScreen(
             val (badge, badgeInk, badgeBg) = when {
                 isLarger -> Triple("Larger", c.warn, c.warnBg)
                 isPartial -> Triple("${job.outputs.size} saved", c.warn, c.warnBg)
-                isFailed -> Triple("Failed", c.err, c.errBg)
+                isFailed -> Triple("Couldn't finish", c.err, c.errBg)
                 isCancelled -> Triple("Cancelled", c.ink2, c.surface2)
                 else -> Triple("Saved copy", c.ok, c.okBg)
             }
             TopScreenBar(
                 title = when {
                     isLarger -> "Check size"
-                    isPartial -> "Batch result"
-                    isFailed -> "Could not finish"
+                    isPartial -> "Partial success"
+                    isFailed -> "Couldn't finish"
                     isCancelled -> "Cancelled"
                     else -> "Result"
                 },
@@ -180,7 +181,9 @@ fun ResultScreen(
                                 onPrimary = {
                                     if (job.errorKind == UiErrorKind.PASSWORD_REQUIRED) showPasswordDialog = true
                                     else onRetry(job.id, null)
-                                }
+                                },
+                                secondaryLabel = "Back to Home",
+                                onSecondary = onProcessAnother
                             )
                         }
                     }
@@ -350,6 +353,12 @@ fun ResultScreen(
                             ) {
                                 onChainOutput(leadOut)
                             }
+                            SecondaryActionTile(
+                                icon = AdaptiveIcons.Plus,
+                                label = "Another",
+                                modifier = Modifier.weight(1f),
+                                onClick = onProcessAnother
+                            )
                         }
                     }
                 }
@@ -377,6 +386,12 @@ fun ResultScreen(
                 // Metadata Ledger
                 if (leadOut != null) {
                     item {
+                        val savedFolderHint = when (job.category) {
+                            com.a2z.studio.model.FileCategory.IMAGE -> "Pictures/${SafeFileStore.OUTPUT_FOLDER}"
+                            com.a2z.studio.model.FileCategory.VIDEO -> "Movies/${SafeFileStore.OUTPUT_FOLDER}"
+                            com.a2z.studio.model.FileCategory.AUDIO -> "Music/${SafeFileStore.OUTPUT_FOLDER}"
+                            else -> "Downloads/${SafeFileStore.OUTPUT_FOLDER}"
+                        }
                         AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 LedgerRow("File", leadOut.displayName)
@@ -385,6 +400,7 @@ fun ResultScreen(
                                     LedgerRow("Engine", if (job.isHardwareAccelerated) "Hardware accelerated" else job.engineLabel.ifBlank { "On-device" })
                                 }
                                 LedgerRow("Outputs", if (job.outputs.size == 1) "1 file" else "${job.outputs.size} files")
+                                LedgerRow("Save copy to", savedFolderHint)
                                 LedgerRow("Original", "Kept untouched", valueColor = c.ok)
                             }
                         }

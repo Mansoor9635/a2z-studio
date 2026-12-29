@@ -1,34 +1,36 @@
 package com.a2z.studio.ui.home
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,691 +40,355 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.a2z.studio.designsystem.AdaptiveIcons
-import com.a2z.studio.designsystem.AdaptiveRadius
+import com.a2z.studio.designsystem.AdaptiveMotion
 import com.a2z.studio.designsystem.AdaptiveSpace
 import com.a2z.studio.designsystem.AdaptiveTheme
 import com.a2z.studio.designsystem.AdaptiveType
-import com.a2z.studio.engine.CapabilityRegistry
+import com.a2z.studio.engine.ContextualActionResolver
 import com.a2z.studio.engine.Formatters
+import com.a2z.studio.engine.HumanLabels
+import com.a2z.studio.engine.IntentSearchEngine
+import com.a2z.studio.model.InputFileInfo
 import com.a2z.studio.model.JobRecord
-import com.a2z.studio.model.JobStatus
+import com.a2z.studio.model.OutputFormat
+import com.a2z.studio.model.OutputItem
 import com.a2z.studio.model.ToolId
-import com.a2z.studio.ui.components.AdaptiveTile
-import com.a2z.studio.ui.components.CategoryIconBadge
-import com.a2z.studio.ui.components.pressScale
 import com.a2z.studio.ui.components.toolIcon
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     pinnedTools: List<ToolId>,
-    recentJobs: List<JobRecord>,
-    onPickFiles: () -> Unit,
-    onPickGallery: () -> Unit,
-    onOpenSearchTools: () -> Unit,
-    onOpenTool: (ToolId) -> Unit,
+    hasCustomPins: Boolean,
+    usageCounts: Map<ToolId, Int>,
+    recentSearches: List<String>,
+    selectedFiles: List<InputFileInfo>,
+    isInspecting: Boolean,
+    recentResults: List<JobRecord>,
+    totalSavedBytes: Long,
+    onPickPhotosVideos: () -> Unit,
+    onPickDocuments: () -> Unit,
+    onPickMultiple: () -> Unit,
+    onClearSelectedFiles: () -> Unit,
+    onOpenAllTools: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenTool: (ToolId, OutputFormat?, Boolean) -> Unit,
     onOpenResult: (String) -> Unit,
+    onOpenOutputFile: (OutputItem) -> Unit,
+    onShareOutputFile: (OutputItem) -> Unit,
     onOpenSettings: () -> Unit,
     onSetPinnedSlot: (Int, ToolId) -> Unit,
     onSwapPinnedSlots: (Int, Int) -> Unit,
-    onResetPinnedTools: () -> Unit
+    onResetPinnedTools: () -> Unit,
+    onRecordSearch: (String) -> Unit,
+    onClearRecentSearches: () -> Unit
 ) {
     val c = AdaptiveTheme.colors
-    val showTech = AdaptiveTheme.showTechnicalDetails
+    val reduced = AdaptiveTheme.reducedMotion
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
+
+    var showFileSourceSheet by remember { mutableStateOf(false) }
     var showPinEditor by remember { mutableStateOf(false) }
-    var pickingSlotIndex by remember { mutableIntStateOf(-1) }
-    // Avoid loading FFmpeg native libs on Home startup unless user enables technical details.
-    val caps by androidx.compose.runtime.produceState<com.a2z.studio.model.CodecCapabilities?>(null, showTech) {
-        if (showTech) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                CapabilityRegistry.inspect()
-            }
-        }
-    }
-    val finished = androidx.compose.runtime.remember(recentJobs) {
-        recentJobs.filter {
-            it.status == JobStatus.COMPLETED || it.status == JobStatus.PARTIAL_FAILURE || it.status == JobStatus.OUTPUT_LARGER
-        }
-    }
-    val totalSaved = androidx.compose.runtime.remember(finished) {
-        finished
-            .filter { it.toolId != ToolId.ARCHIVE_EXTRACT && it.toolId != ToolId.CHECKSUM_HASH && it.toolId != ToolId.ARCHIVE_CREATE }
-            .sumOf { (it.totalInputBytes - it.totalOutputBytes).coerceAtLeast(0L) }
-    }
-    val pins = pinnedTools.ifEmpty {
-        listOf(ToolId.VIDEO_COMPRESS, ToolId.IMAGE_CONVERT, ToolId.PDF_MERGE, ToolId.VIDEO_EXTRACT_AUDIO, ToolId.ARCHIVE_CREATE)
+    var editorInitialSlot by remember { mutableIntStateOf(-1) }
+
+    val searchMatches = remember(query, usageCounts) {
+        IntentSearchEngine.search(query, usageCounts = usageCounts, limit = 6)
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(c.canvas)
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(
-            start = AdaptiveSpace.screenH,
-            end = AdaptiveSpace.screenH,
-            top = AdaptiveSpace.topPad,
-            bottom = AdaptiveSpace.dockBottomClearance
-        ),
-        verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.sectionGap)
-    ) {
-        // Brand Header
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(c.accent),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(AdaptiveIcons.BrandMark, null, tint = c.accentInk, modifier = Modifier.size(16.dp))
-                        }
-                        Text("A2Z Studio", style = AdaptiveType.display, color = c.ink, maxLines = 1)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = if (showTech && caps?.ffmpegAvailable == true) "HW Media3 + FFmpeg LGPL · On-device" else "Private, on-device file tools",
-                        style = AdaptiveType.label,
-                        color = c.ink3,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(AdaptiveSpace.minTouch)
-                        .clip(CircleShape)
-                        .background(c.surface)
-                        .clickable(onClick = onOpenSettings)
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "Open Settings"
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(AdaptiveIcons.Settings, null, tint = c.ink2, modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-
-        // Search Bar trigger (opens searchable All Tools)
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .sizeIn(minHeight = AdaptiveSpace.minTouch)
-                    .clip(RoundedCornerShape(AdaptiveRadius.control))
-                    .background(c.surface2)
-                    .clickable(onClick = onOpenSearchTools)
-                    .padding(horizontal = AdaptiveSpace.lg)
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = "Search tools or formats"
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(AdaptiveIcons.Search, null, tint = c.ink3, modifier = Modifier.size(18.dp))
-                Text("Search tools or formats\u2026", style = AdaptiveType.body, color = c.ink3)
-            }
-        }
-
-        // Hero Primary File-First CTA Tile
-        item {
-            val heroInteraction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pressScale(heroInteraction, 0.98f)
-                    .clip(RoundedCornerShape(AdaptiveRadius.hero))
-                    .background(c.accent)
-                    .clickable(
-                        interactionSource = heroInteraction,
-                        indication = androidx.compose.material3.ripple(bounded = true),
-                        onClick = onPickFiles
-                    )
-                    .padding(AdaptiveSpace.lg)
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = "Add files to auto-detect type and convert or compress"
-                    },
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            "Auto-detect any file",
-                            style = AdaptiveType.label,
-                            color = c.accentInk.copy(alpha = 0.85f)
-                        )
-                        Text(
-                            "Add files",
-                            style = AdaptiveType.display,
-                            color = c.accentInk
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (c.isDark) c.accentInk.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.20f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(AdaptiveIcons.Plus, null, tint = c.accentInk, modifier = Modifier.size(22.dp))
-                    }
-                }
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.sm)
-                ) {
-                    HeroQuickPill("Gallery", AdaptiveIcons.Image, c.accentInk, onPickGallery)
-                    HeroQuickPill("Files", AdaptiveIcons.Folder, c.accentInk, onPickFiles)
-                    HeroQuickPill("Batch", AdaptiveIcons.Grid, c.accentInk, onPickFiles)
-                }
-            }
-        }
-
-        // Exact 8dp-Grid Modular Pinned Tools (12dp gutter everywhere: 76 + 12 + 76 = 164dp exact!)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("PINNED TOOLS", style = AdaptiveType.section, color = c.ink3)
-                    Text(
-                        text = "Edit",
-                        style = AdaptiveType.labelStrong,
-                        color = c.accent,
-                        modifier = Modifier
-                            .sizeIn(minWidth = AdaptiveSpace.minTouch, minHeight = 36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { pickingSlotIndex = -1; showPinEditor = true }
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                    )
-                }
-
-                val lead = pins.getOrNull(0) ?: ToolId.VIDEO_COMPRESS
-                val sideTop = pins.getOrNull(1) ?: ToolId.IMAGE_CONVERT
-                val sideBottom = pins.getOrNull(2) ?: ToolId.PDF_MERGE
-                val bottomLeft = pins.getOrNull(3) ?: ToolId.VIDEO_EXTRACT_AUDIO
-                val bottomRight = pins.getOrNull(4) ?: ToolId.ARCHIVE_CREATE
-
-                val largeFont = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.25f
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)
-                ) {
-                    // Featured 2-row Hero Tile (exact height 164dp = 76 + 12 + 76 at default scale; expands at large font scale)
-                    AdaptiveTile(
-                        modifier = Modifier
-                            .weight(1.1f)
-                            .then(if (largeFont) Modifier.sizeIn(minHeight = 164.dp) else Modifier.height(164.dp))
-                            .combinedClickable(
-                                onClick = { onOpenTool(lead) },
-                                onLongClick = { pickingSlotIndex = 0; showPinEditor = true }
-                            ),
-                        cornerRadius = AdaptiveRadius.tile,
-                        contentDesc = "${lead.title}, ${lead.description}"
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(AdaptiveSpace.lg),
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                CategoryIconBadge(lead.category, toolIcon(lead), size = 40.dp, iconSize = 20.dp, cornerRadius = 12.dp)
-                                if (showTech && lead.category.name == "VIDEO" && caps?.hasHwH264 == true) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(AdaptiveRadius.pill))
-                                            .background(c.surface2)
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                                    ) {
-                                        Text("HW", style = AdaptiveType.labelStrong, color = c.ink2)
-                                    }
-                                }
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    lead.title,
-                                    style = AdaptiveType.titleLg,
-                                    color = c.ink,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                val leadSub = when (lead) {
-                                    ToolId.VIDEO_COMPRESS, ToolId.IMAGE_COMPRESS, ToolId.AUDIO_COMPRESS, ToolId.PDF_COMPRESS -> "Balanced · Auto"
-                                    ToolId.IMAGE_CONVERT -> "${com.a2z.studio.engine.ToolCatalog.formatsFor(ToolId.IMAGE_CONVERT).size} photo formats"
-                                    ToolId.VIDEO_TO_GIF -> "Smooth GIF"
-                                    ToolId.VIDEO_EXTRACT_AUDIO -> "MP3 · M4A · More"
-                                    ToolId.ARCHIVE_CREATE -> "Zip · TAR · More"
-                                    else -> lead.category.label
-                                }
-                                Text(
-                                    leadSub,
-                                    style = AdaptiveType.label,
-                                    color = c.ink3,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-
-                    // Two stacked tiles (exact 76dp each + 12dp gap = 164dp at default scale)
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)
-                    ) {
-                        val sideMod = if (largeFont) Modifier.sizeIn(minHeight = 76.dp) else Modifier.height(76.dp)
-                        CompactPinnedTile(sideTop, sideMod, onEditSlot = { pickingSlotIndex = 1; showPinEditor = true }) { onOpenTool(sideTop) }
-                        CompactPinnedTile(sideBottom, sideMod, onEditSlot = { pickingSlotIndex = 2; showPinEditor = true }) { onOpenTool(sideBottom) }
-                    }
-                }
-
-                // Bottom paired tiles (exact 76dp each, 12dp gap at default scale)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)
-                ) {
-                    val botMod = if (largeFont) Modifier.weight(1f).sizeIn(minHeight = 76.dp) else Modifier.weight(1f).height(76.dp)
-                    InlinePinnedTile(bottomLeft, botMod, onEditSlot = { pickingSlotIndex = 3; showPinEditor = true }) { onOpenTool(bottomLeft) }
-                    InlinePinnedTile(bottomRight, botMod, onEditSlot = { pickingSlotIndex = 4; showPinEditor = true }) { onOpenTool(bottomRight) }
-                }
-            }
-        }
-
-        // Recent Results Ledger
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.headerToBody)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("RECENT RESULTS", style = AdaptiveType.section, color = c.ink3)
-                    if (totalSaved > 0L) {
-                        Text(
-                            text = "${Formatters.bytes(totalSaved)} saved",
-                            style = AdaptiveType.tabular.copy(fontWeight = FontWeight.SemiBold),
-                            color = c.ok
-                        )
-                    }
-                }
-
-                if (finished.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 28.dp, horizontal = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .background(c.surface2),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(AdaptiveIcons.Folder, null, tint = c.ink3, modifier = Modifier.size(22.dp))
-                        }
-                        Text("Your converted files appear here", style = AdaptiveType.title, color = c.ink)
-                        Text(
-                            "Tap Add files or share directly from any app to start.",
-                            style = AdaptiveType.label,
-                            color = c.ink3
-                        )
-                    }
-                } else {
-                    AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
-                        finished.take(4).forEachIndexed { idx, job ->
-                            if (idx > 0) {
-                                HorizontalDivider(
-                                    color = c.hairline,
-                                    thickness = 1.dp,
-                                    modifier = Modifier.padding(start = 68.dp, end = 16.dp)
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .sizeIn(minHeight = 68.dp)
-                                    .clickable { onOpenResult(job.id) }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                                    .semantics {
-                                        contentDescription = "Open result for ${job.title}"
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                CategoryIconBadge(job.category, toolIcon(job.toolId), size = 40.dp, iconSize = 18.dp, cornerRadius = 12.dp)
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(job.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    val meta = if (job.totalInputBytes > 0L && job.totalOutputBytes > 0L) {
-                                        "${Formatters.bytes(job.totalInputBytes)} \u2192 ${Formatters.bytes(job.totalOutputBytes)}"
-                                    } else job.statusMessage
-                                    Text(meta, style = AdaptiveType.tabular, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                val isLarger = job.status == JobStatus.OUTPUT_LARGER
-                                val badgeBg = when {
-                                    job.status == JobStatus.PARTIAL_FAILURE -> c.warnBg
-                                    isLarger -> c.warnBg
-                                    else -> c.okBg
-                                }
-                                val badgeInk = when {
-                                    job.status == JobStatus.PARTIAL_FAILURE -> c.warn
-                                    isLarger -> c.warn
-                                    else -> c.ok
-                                }
-                                val badgeLabel = when {
-                                    job.status == JobStatus.PARTIAL_FAILURE -> "${job.outputs.size} ok"
-                                    job.toolId == ToolId.ARCHIVE_EXTRACT -> "Extracted"
-                                    job.toolId == ToolId.CHECKSUM_HASH -> "Hashed"
-                                    job.toolId == ToolId.PDF_TO_IMAGES -> "${job.outputs.size} img"
-                                    job.totalInputBytes > 0L && job.totalOutputBytes > 0L -> Formatters.deltaBadge(job.totalInputBytes, job.totalOutputBytes)
-                                    else -> "Done"
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(AdaptiveRadius.pill))
-                                        .background(badgeBg)
-                                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                                ) {
-                                    Text(badgeLabel, style = AdaptiveType.tabular.copy(fontWeight = FontWeight.SemiBold), color = badgeInk)
-                                }
-                                Icon(AdaptiveIcons.ChevronRight, null, tint = c.ink3, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    val recommendation = remember(selectedFiles) {
+        ContextualActionResolver.resolve(selectedFiles)
     }
 
-    if (showPinEditor) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val slotLabels = listOf("Featured tile (slot 1)", "Side top (slot 2)", "Side bottom (slot 3)", "Bottom left (slot 4)", "Bottom right (slot 5)")
-        ModalBottomSheet(
-            onDismissRequest = { showPinEditor = false; pickingSlotIndex = -1 },
-            sheetState = sheetState,
-            containerColor = c.surface
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = AdaptiveSpace.screenH)
-                    .padding(bottom = AdaptiveSpace.lg),
-                verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.itemGap)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            if (pickingSlotIndex in 0..4) "Choose tool for slot ${pickingSlotIndex + 1}" else "Edit quick tiles",
-                            style = AdaptiveType.titleLg,
-                            color = c.ink
-                        )
-                        Text(
-                            if (pickingSlotIndex in 0..4) slotLabels[pickingSlotIndex] else "Tap any tile to replace it, or reorder",
-                            style = AdaptiveType.label,
-                            color = c.ink3
-                        )
-                    }
-                    Text(
-                        if (pickingSlotIndex in 0..4) "Back" else "Reset",
-                        style = AdaptiveType.labelStrong,
-                        color = c.accent,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                if (pickingSlotIndex in 0..4) pickingSlotIndex = -1
-                                else onResetPinnedTools()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                    )
-                }
-
-                if (pickingSlotIndex !in 0..4) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(AdaptiveRadius.tile))
-                            .background(c.surface2)
-                    ) {
-                        slotLabels.forEachIndexed { idx, slotLabel ->
-                            val tool = pins.getOrElse(idx) { ToolId.entries[idx] }
-                            if (idx > 0) HorizontalDivider(color = c.hairline, modifier = Modifier.padding(start = 64.dp, end = 14.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { pickingSlotIndex = idx }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                CategoryIconBadge(tool.category, toolIcon(tool), size = 38.dp, iconSize = 18.dp, cornerRadius = 11.dp)
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(tool.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(slotLabel, style = AdaptiveType.label, color = c.ink3)
-                                }
-                                if (idx > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(c.surface)
-                                            .clickable { onSwapPinnedSlots(idx, idx - 1) },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            AdaptiveIcons.ChevronDown,
-                                            "Move up",
-                                            tint = c.ink2,
-                                            modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = 180f }
-                                        )
-                                    }
-                                }
-                                if (idx < 4) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(c.surface)
-                                            .clickable { onSwapPinnedSlots(idx, idx + 1) },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(AdaptiveIcons.ChevronDown, "Move down", tint = c.ink2, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().height(380.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val grouped = ToolId.entries.groupBy { it.category }
-                        grouped.forEach { (cat, list) ->
-                            item(key = "pick_${cat.name}") {
-                                Text(cat.plural.uppercase(), style = AdaptiveType.section, color = c.ink3, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-                            }
-                            item(key = "pick_grp_${cat.name}") {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(AdaptiveRadius.tile))
-                                        .background(c.surface2)
-                                ) {
-                                    list.forEachIndexed { idx, t ->
-                                        val isCurrent = pins.getOrNull(pickingSlotIndex) == t
-                                        if (idx > 0) HorizontalDivider(color = c.hairline, modifier = Modifier.padding(start = 60.dp, end = 14.dp))
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    onSetPinnedSlot(pickingSlotIndex, t)
-                                                    pickingSlotIndex = -1
-                                                }
-                                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            CategoryIconBadge(t.category, toolIcon(t), size = 34.dp, iconSize = 17.dp, cornerRadius = 10.dp)
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(t.title, style = AdaptiveType.bodyStrong, color = c.ink, maxLines = 1)
-                                                Text(t.description, style = AdaptiveType.label, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            if (isCurrent) {
-                                                Icon(AdaptiveIcons.Check, "Selected", tint = c.accent, modifier = Modifier.size(18.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+    // Prioritize frequently used tools automatically ONLY when user hasn't customized shortcuts manually.
+    val displayedTools = remember(pinnedTools, hasCustomPins, usageCounts) {
+        val base = pinnedTools.ifEmpty {
+            listOf(ToolId.IMAGE_COMPRESS, ToolId.IMAGE_CONVERT, ToolId.PDF_MERGE, ToolId.VIDEO_EXTRACT_AUDIO, ToolId.ARCHIVE_CREATE)
         }
+        if (hasCustomPins || usageCounts.isEmpty()) base
+        else base.sortedByDescending { usageCounts[it] ?: 0 }
     }
-}
 
-@Composable
-private fun HeroQuickPill(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color,
-    onClick: () -> Unit
-) {
-    val bg = if (AdaptiveTheme.colors.isDark) tint.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.18f)
-    val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Row(
-        modifier = Modifier
-            .sizeIn(minHeight = 40.dp)
-            .pressScale(interaction, 0.95f)
-            .clip(RoundedCornerShape(AdaptiveRadius.pill))
-            .background(bg)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(15.dp))
-        Text(label, style = AdaptiveType.labelStrong, color = tint, maxLines = 1)
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CompactPinnedTile(
-    tool: ToolId,
-    modifier: Modifier = Modifier,
-    onEditSlot: () -> Unit,
-    onClick: () -> Unit
-) {
-    val c = AdaptiveTheme.colors
-    AdaptiveTile(
-        modifier = modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onEditSlot),
-        cornerRadius = AdaptiveRadius.tile,
-        contentDesc = tool.title
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            CategoryIconBadge(tool.category, toolIcon(tool), size = 36.dp, iconSize = 18.dp, cornerRadius = 11.dp)
-            Text(
-                tool.title,
-                style = AdaptiveType.title,
-                color = c.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+    val quickActionCards = remember(displayedTools) {
+        buildList {
+            displayedTools.take(5).forEach { id ->
+                add(quickCardForTool(id))
+            }
+            add(
+                QuickActionCardData(
+                    toolId = null,
+                    title = "More tools",
+                    subtitle = "Explore all ${ToolId.entries.size} tools",
+                    category = null,
+                    icon = AdaptiveIcons.Grid
+                )
             )
         }
     }
 
-}
+    val heroState = when {
+        isInspecting -> 1
+        selectedFiles.isNotEmpty() -> 2
+        else -> 0
+    }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun InlinePinnedTile(
-    tool: ToolId,
-    modifier: Modifier = Modifier,
-    onEditSlot: () -> Unit,
-    onClick: () -> Unit
-) {
-    val c = AdaptiveTheme.colors
-    val subtitle = when (tool) {
-        ToolId.VIDEO_EXTRACT_AUDIO -> "MP3 · M4A · More"
-        ToolId.ARCHIVE_CREATE -> "Zip · Unzip"
-        ToolId.IMAGE_COMPRESS -> "WebP · JPG · AVIF"
-        ToolId.IMAGE_CONVERT -> "${com.a2z.studio.engine.ToolCatalog.formatsFor(ToolId.IMAGE_CONVERT).size} formats"
-        ToolId.VIDEO_TO_GIF -> "Smooth GIF"
-        ToolId.PDF_COMPRESS -> "Smaller PDF"
-        ToolId.CHECKSUM_HASH -> "File check"
-        else -> tool.category.label
-    }
-    val label = when (tool) {
-        ToolId.VIDEO_EXTRACT_AUDIO -> "Extract Audio"
-        ToolId.ARCHIVE_CREATE -> "ZIP Archive"
-        else -> tool.shortTitle
-    }
-    AdaptiveTile(
-        modifier = modifier.combinedClickable(onClick = onClick, onLongClick = onEditSlot),
-        cornerRadius = AdaptiveRadius.tile,
-        contentDesc = tool.title
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(c.canvas)
+            .statusBarsPadding()
+            .imePadding()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        val isWide = maxWidth >= 600.dp
+        val columns = if (isWide) 3 else 2
+        val horizontalPad = if (isWide) 24.dp else AdaptiveSpace.screenH
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = horizontalPad,
+                end = horizontalPad,
+                top = AdaptiveSpace.topPad,
+                bottom = AdaptiveSpace.dockBottomClearance
+            ),
+            verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.sectionGap)
         ) {
-            CategoryIconBadge(tool.category, toolIcon(tool), size = 36.dp, iconSize = 18.dp, cornerRadius = 11.dp)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(label, style = AdaptiveType.title, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = AdaptiveType.label, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // 1. Minimal brand header
+            item(key = "header") {
+                HomeHeader(onOpenSettings = onOpenSettings)
+            }
+
+            // 2. Intelligent offline natural-language search
+            item(key = "search") {
+                HomeSearchSection(
+                    queryState = queryState,
+                    matches = searchMatches,
+                    recentSearches = recentSearches,
+                    onSelectMatch = { match ->
+                        onOpenTool(match.toolId, match.suggestedFormat, selectedFiles.isNotEmpty())
+                    },
+                    onSubmitQuery = onRecordSearch,
+                    onClearRecentSearches = onClearRecentSearches,
+                    onOpenAllTools = onOpenAllTools
+                )
+            }
+
+            // 3. Primary file-first hero <-> Context-aware selected file panel
+            item(key = "hero") {
+                AnimatedContent(
+                    targetState = heroState,
+                    transitionSpec = {
+                        if (reduced) fadeIn(tween(1)) togetherWith fadeOut(tween(1))
+                        else (fadeIn(tween(AdaptiveMotion.STANDARD_MS)) + scaleIn(initialScale = 0.985f, animationSpec = AdaptiveMotion.adaptiveSpring(false))) togetherWith
+                            fadeOut(tween(130))
+                    },
+                    label = "heroTransition"
+                ) { state ->
+                    when (state) {
+                        1 -> InspectingFileSkeleton()
+                        2 -> SelectedFilePanel(
+                            files = selectedFiles,
+                            recommendation = recommendation,
+                            onAction = { action ->
+                                onOpenTool(action.toolId, action.suggestedFormat, true)
+                            },
+                            onChangeFiles = { showFileSourceSheet = true },
+                            onClearFiles = onClearSelectedFiles
+                        )
+                        else -> FileSelectionHero(onBrowseFiles = { showFileSourceSheet = true })
+                    }
+                }
+            }
+
+            // 4. Frequent actions: consistent equal-sized modular grid
+            item(key = "quick_actions") {
+                Column(verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.headerToBody)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "What do you want to do?",
+                            style = AdaptiveType.sectionTitle,
+                            color = c.ink,
+                            modifier = Modifier.weight(1f).semantics { heading() }
+                        )
+                        Row(
+                            modifier = Modifier
+                                .sizeIn(minHeight = 40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onOpenAllTools)
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("All tools", style = AdaptiveType.labelStrong, color = c.accent, maxLines = 1)
+                            Icon(AdaptiveIcons.ArrowRight, null, tint = c.accent, modifier = Modifier.size(14.dp))
+                        }
+                    }
+
+                    val rows = quickActionCards.chunked(columns)
+                    Column(verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)) {
+                        rows.forEachIndexed { rowIdx, rowItems ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
+                                horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)
+                            ) {
+                                rowItems.forEachIndexed { colIdx, item ->
+                                    val slotIdx = rowIdx * columns + colIdx
+                                    QuickActionCard(
+                                        data = item,
+                                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                                        onClick = {
+                                            val tool = item.toolId
+                                            if (tool == null) onOpenAllTools()
+                                            else onOpenTool(tool, null, false)
+                                        },
+                                        onLongClick = if (item.toolId != null && slotIdx in 0..4) {
+                                            {
+                                                editorInitialSlot = slotIdx
+                                                showPinEditor = true
+                                            }
+                                        } else null
+                                    )
+                                }
+                                repeat(columns - rowItems.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                        Row(
+                            modifier = Modifier
+                                .sizeIn(minHeight = 36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    editorInitialSlot = -1
+                                    showPinEditor = true
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(AdaptiveIcons.Edit, null, tint = c.ink3, modifier = Modifier.size(13.dp))
+                            Text("Customize shortcuts", style = AdaptiveType.label, color = c.ink3)
+                        }
+                    }
+                }
+            }
+
+            // 5. Recent files (compact empty state or actionable result cards)
+            item(key = "recent_files") {
+                Column(verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.headerToBody)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = "Recent files",
+                                style = AdaptiveType.sectionTitle,
+                                color = c.ink,
+                                modifier = Modifier.semantics { heading() }
+                            )
+                            if (totalSavedBytes > 0L) {
+                                Text(
+                                    text = "${Formatters.bytes(totalSavedBytes)} saved",
+                                    style = AdaptiveType.tabular.copy(fontWeight = FontWeight.SemiBold),
+                                    color = c.ok,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (recentResults.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .sizeIn(minHeight = 40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(onClick = onOpenHistory)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text("See all", style = AdaptiveType.labelStrong, color = c.accent, maxLines = 1)
+                                Icon(AdaptiveIcons.ArrowRight, null, tint = c.accent, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
+
+                    if (recentResults.isEmpty()) {
+                        CompactRecentEmptyState()
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.sm)) {
+                            recentResults.take(3).forEach { job ->
+                                RecentResultCard(
+                                    job = job,
+                                    onOpenResult = { onOpenResult(job.id) },
+                                    onOpenFile = { job.outputs.firstOrNull()?.let(onOpenOutputFile) },
+                                    onShareFile = { job.outputs.firstOrNull()?.let(onShareOutputFile) }
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
+    if (showFileSourceSheet) {
+        FileSourceSheet(
+            onDismiss = { showFileSourceSheet = false },
+            onPickPhotosVideos = onPickPhotosVideos,
+            onPickDocuments = onPickDocuments,
+            onPickMultiple = onPickMultiple
+        )
+    }
+
+    if (showPinEditor) {
+        QuickActionsEditorSheet(
+            pins = displayedTools,
+            initialSlotIndex = editorInitialSlot,
+            hasCustomPins = hasCustomPins,
+            onDismiss = { showPinEditor = false; editorInitialSlot = -1 },
+            onSetSlot = onSetPinnedSlot,
+            onSwapSlots = onSwapPinnedSlots,
+            onReset = onResetPinnedTools
+        )
+    }
+}
+
+private fun quickCardForTool(toolId: ToolId): QuickActionCardData {
+    val (title, subtitle) = when (toolId) {
+        ToolId.IMAGE_COMPRESS -> "Compress" to "Make photos smaller"
+        ToolId.VIDEO_COMPRESS -> "Compress video" to "Make videos smaller"
+        ToolId.IMAGE_CONVERT -> "Convert" to "Change file format"
+        ToolId.PDF_MERGE -> "Edit PDF" to "Combine PDF files"
+        ToolId.VIDEO_EXTRACT_AUDIO -> "Extract audio" to "Save sound from video"
+        ToolId.ARCHIVE_CREATE -> "ZIP & Unzip" to "Pack or open files"
+        else -> {
+            val copy = HumanLabels.forTool(toolId)
+            copy.title to copy.subtitle
+        }
+    }
+    return QuickActionCardData(
+        toolId = toolId,
+        title = title,
+        subtitle = subtitle,
+        category = toolId.category,
+        icon = toolIcon(toolId)
+    )
 }

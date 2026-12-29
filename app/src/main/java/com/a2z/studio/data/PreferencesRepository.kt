@@ -22,15 +22,18 @@ data class UserPrefs(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
     val stripExifDefault: Boolean = true,
+    val defaultPreset: SmartPreset = SmartPreset.BALANCED,
     val maxParallelJobs: Int = 0, // 0 = Auto (thermal + RAM aware)
     val hapticsEnabled: Boolean = true,
     val reducedMotionOverride: Boolean = false,
     val showTechnicalDetails: Boolean = false, // Hidden by default for normal users
-    val pinnedTools: List<ToolId> = DEFAULT_PINNED
+    val pinnedTools: List<ToolId> = DEFAULT_PINNED,
+    val hasCustomPins: Boolean = false,
+    val recentSearches: List<String> = emptyList()
 ) {
     companion object {
         val DEFAULT_PINNED = listOf(
-            ToolId.VIDEO_COMPRESS,
+            ToolId.IMAGE_COMPRESS,
             ToolId.IMAGE_CONVERT,
             ToolId.PDF_MERGE,
             ToolId.VIDEO_EXTRACT_AUDIO,
@@ -44,11 +47,14 @@ class PreferencesRepository(private val context: Context) {
         val THEME = stringPreferencesKey("theme_mode")
         val DYNAMIC = booleanPreferencesKey("dynamic_color")
         val STRIP_EXIF = booleanPreferencesKey("strip_exif")
+        val DEFAULT_PRESET = stringPreferencesKey("default_preset")
         val PARALLEL = intPreferencesKey("max_parallel")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
         val SHOW_TECH = booleanPreferencesKey("show_technical_details")
         val PINNED_ORDERED = stringPreferencesKey("pinned_tools_ordered")
+        val HAS_CUSTOM_PINS = booleanPreferencesKey("has_custom_pins")
+        val RECENT_SEARCHES = stringPreferencesKey("recent_searches_v1")
         val PINNED = stringSetPreferencesKey("pinned_tools") // legacy fallback only
         fun lastPreset(toolId: ToolId) = stringPreferencesKey("last_preset_${toolId.name}")
         fun lastFormat(toolId: ToolId) = stringPreferencesKey("last_format_${toolId.name}")
@@ -69,17 +75,27 @@ class PreferencesRepository(private val context: Context) {
         return result.take(5)
     }
 
+    private fun parseRecentSearches(raw: String?): List<String> =
+        if (raw.isNullOrBlank()) emptyList()
+        else raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(6)
+
     val prefs: Flow<UserPrefs> = context.dataStore.data.map { p ->
         val theme = runCatching { ThemeMode.valueOf(p[Keys.THEME] ?: ThemeMode.SYSTEM.name) }.getOrDefault(ThemeMode.SYSTEM)
+        val defPreset = runCatching { SmartPreset.valueOf(p[Keys.DEFAULT_PRESET] ?: SmartPreset.BALANCED.name) }
+            .getOrDefault(SmartPreset.BALANCED)
+            .takeIf { it != SmartPreset.TARGET_SIZE } ?: SmartPreset.BALANCED
         UserPrefs(
             themeMode = theme,
             dynamicColor = p[Keys.DYNAMIC] ?: false,
             stripExifDefault = p[Keys.STRIP_EXIF] ?: true,
+            defaultPreset = defPreset,
             maxParallelJobs = (p[Keys.PARALLEL] ?: 0).coerceIn(0, 2),
             hapticsEnabled = p[Keys.HAPTICS] ?: true,
             reducedMotionOverride = p[Keys.REDUCED_MOTION] ?: false,
             showTechnicalDetails = p[Keys.SHOW_TECH] ?: false,
-            pinnedTools = parseOrderedPins(p[Keys.PINNED_ORDERED], p[Keys.PINNED])
+            pinnedTools = parseOrderedPins(p[Keys.PINNED_ORDERED], p[Keys.PINNED]),
+            hasCustomPins = p[Keys.HAS_CUSTOM_PINS] ?: (!p[Keys.PINNED_ORDERED].isNullOrBlank()),
+            recentSearches = parseRecentSearches(p[Keys.RECENT_SEARCHES])
         )
     }
 
@@ -122,6 +138,7 @@ class PreferencesRepository(private val context: Context) {
             }
             list[idx] = toolId
             p[Keys.PINNED_ORDERED] = list.joinToString(",") { it.name }
+            p[Keys.HAS_CUSTOM_PINS] = true
         }
     }
 
@@ -133,6 +150,7 @@ class PreferencesRepository(private val context: Context) {
                 list[a] = list[b]
                 list[b] = tmp
                 p[Keys.PINNED_ORDERED] = list.joinToString(",") { it.name }
+                p[Keys.HAS_CUSTOM_PINS] = true
             }
         }
     }
@@ -140,6 +158,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun resetPinnedTools() {
         context.dataStore.edit { p ->
             p[Keys.PINNED_ORDERED] = UserPrefs.DEFAULT_PINNED.joinToString(",") { it.name }
+            p[Keys.HAS_CUSTOM_PINS] = false
         }
     }
 
@@ -155,7 +174,31 @@ class PreferencesRepository(private val context: Context) {
                 list[list.lastIndex] = toolId
             }
             p[Keys.PINNED_ORDERED] = list.joinToString(",") { it.name }
+            p[Keys.HAS_CUSTOM_PINS] = true
         }
+    }
+
+    suspend fun recordSearch(query: String) {
+        val clean = query.trim().replace('\n', ' ')
+        if (clean.length < 2) return
+        context.dataStore.edit { p ->
+            val existing = parseRecentSearches(p[Keys.RECENT_SEARCHES])
+                .filterNot { it.equals(clean, ignoreCase = true) }
+            p[Keys.RECENT_SEARCHES] = (listOf(clean) + existing).take(6).joinToString("\n")
+        }
+    }
+
+    suspend fun clearRecentSearches() {
+        context.dataStore.edit { p -> p.remove(Keys.RECENT_SEARCHES) }
+    }
+
+    suspend fun setDefaultPreset(preset: SmartPreset) {
+        val safe = if (preset == SmartPreset.TARGET_SIZE) SmartPreset.BALANCED else preset
+        context.dataStore.edit { it[Keys.DEFAULT_PRESET] = safe.name }
+    }
+
+    suspend fun resetAllPreferences() {
+        context.dataStore.edit { it.clear() }
     }
 
     suspend fun rememberChoice(toolId: ToolId, preset: SmartPreset, format: OutputFormat) {

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,6 +36,7 @@ import com.a2z.studio.designsystem.AdaptiveSpace
 import com.a2z.studio.designsystem.AdaptiveTheme
 import com.a2z.studio.designsystem.AdaptiveType
 import com.a2z.studio.engine.Formatters
+import com.a2z.studio.engine.HumanLabels
 import com.a2z.studio.model.DeviceStatus
 import com.a2z.studio.model.JobRecord
 import com.a2z.studio.model.JobStatus
@@ -56,9 +58,11 @@ fun QueueScreen(
 ) {
     val c = AdaptiveTheme.colors
     val showTech = AdaptiveTheme.showTechnicalDetails
-    val active = jobs.filter { it.status == JobStatus.RUNNING || it.status == JobStatus.QUEUED }
+    val running = jobs.filter { it.status == JobStatus.RUNNING }
+    val waiting = jobs.filter { it.status == JobStatus.QUEUED }
     val attention = jobs.filter { it.status == JobStatus.FAILED || it.status == JobStatus.CANCELLED || it.status == JobStatus.PARTIAL_FAILURE }
     val completed = jobs.filter { it.status == JobStatus.COMPLETED || it.status == JobStatus.OUTPUT_LARGER }
+    val activeCount = running.size + waiting.size
 
     LazyColumn(
         modifier = Modifier
@@ -80,12 +84,12 @@ fun QueueScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Queue", style = AdaptiveType.display, color = c.ink)
+                    Text("Activity", style = AdaptiveType.display, color = c.ink)
                     Text(
                         if (showTech) {
-                            "${active.size} active · up to ${deviceStatus.maxHeavyConcurrency} heavy job(s) · ${deviceStatus.thermalStatusLabel}"
+                            "$activeCount active · up to ${deviceStatus.maxHeavyConcurrency} heavy job(s) · ${deviceStatus.thermalStatusLabel}"
                         } else {
-                            if (active.isEmpty()) "Ready for files" else "${active.size} in progress"
+                            if (activeCount == 0) "Nothing running right now" else "$activeCount running \u00B7 continues in background"
                         },
                         style = AdaptiveType.tabular,
                         color = c.ink3
@@ -130,64 +134,120 @@ fun QueueScreen(
                 StateCallout(
                     tone = CalloutTone.NEUTRAL,
                     icon = AdaptiveIcons.Queue,
-                    title = "Queue is empty",
-                    message = "Jobs run in a background media service with live notification progress and safe interruption recovery.",
-                    primaryLabel = "Add files",
+                    title = "No activity yet",
+                    message = "Files you compress, convert, or unpack run safely in the background and show their progress here.",
+                    primaryLabel = "Choose a file",
                     onPrimary = onPickFiles
                 )
             }
         }
 
-        if (active.isNotEmpty()) {
-            item { Text("ACTIVE", style = AdaptiveType.section, color = c.ink3) }
-            items(active, key = { it.id }) { job ->
+        if (running.isNotEmpty()) {
+            item { Text("IN PROGRESS", style = AdaptiveType.section, color = c.ink3) }
+            items(running, key = { it.id }) { job ->
+                val isIndeterminate = job.progress <= 0.03f
                 AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             CategoryIconBadge(job.category, toolIcon(job.toolId))
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(job.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                val eta = if (job.etaSeconds > 0) " \u00B7 ${Formatters.eta(job.etaSeconds)}" else ""
-                                Text("${job.statusMessage}$eta", style = AdaptiveType.tabular, color = c.ink3, maxLines = 1)
+                                val eta = if (job.etaSeconds > 0 && !isIndeterminate) " \u00B7 ${Formatters.eta(job.etaSeconds)}" else ""
+                                Text("${HumanLabels.forTool(job.toolId).title}$eta", style = AdaptiveType.tabular, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Text(
-                                text = "${(job.progress * 100f).toInt()}%",
-                                style = AdaptiveType.tabular,
-                                color = c.accent
-                            )
+                            if (!isIndeterminate) {
+                                Text(
+                                    text = "${(job.progress * 100f).toInt()}%",
+                                    style = AdaptiveType.tabular,
+                                    color = c.accent
+                                )
+                            }
                         }
-                        val smoothProgress by animateFloatAsState(
-                            targetValue = job.progress.coerceIn(0.04f, 1f),
-                            animationSpec = com.a2z.studio.designsystem.AdaptiveMotion.adaptiveTween(AdaptiveTheme.reducedMotion, 220),
-                            label = "queueProgress"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(AdaptiveRadius.pill))
-                                .background(c.surface3)
-                        ) {
-                            Box(
+                        if (isIndeterminate) {
+                            LinearProgressIndicator(
+                                color = c.accent,
+                                trackColor = c.surface3,
                                 modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(smoothProgress)
+                                    .fillMaxWidth()
+                                    .height(7.dp)
                                     .clip(RoundedCornerShape(AdaptiveRadius.pill))
-                                    .background(c.accent)
                             )
-                        }
-                        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        } else {
+                            val smoothProgress by animateFloatAsState(
+                                targetValue = job.progress.coerceIn(0.04f, 1f),
+                                animationSpec = com.a2z.studio.designsystem.AdaptiveMotion.adaptiveTween(AdaptiveTheme.reducedMotion, 220),
+                                label = "queueProgress"
+                            )
                             Box(
                                 modifier = Modifier
-                                    .sizeIn(minHeight = 36.dp)
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                                    .background(c.surface3)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(smoothProgress)
+                                        .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                                        .background(c.accent)
+                                )
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                job.statusMessage.ifBlank { "Working in background\u2026" },
+                                style = AdaptiveType.label,
+                                color = c.ink2,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .sizeIn(minHeight = 40.dp)
                                     .clip(RoundedCornerShape(AdaptiveRadius.pill))
                                     .background(c.surface2)
                                     .clickable { onCancel(job.id) }
-                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text("Cancel", style = AdaptiveType.labelStrong, color = c.ink)
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (waiting.isNotEmpty()) {
+            item { Text("WAITING", style = AdaptiveType.section, color = c.ink3) }
+            items(waiting, key = { it.id }) { job ->
+                AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(AdaptiveSpace.cardPad),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CategoryIconBadge(job.category, toolIcon(job.toolId), size = 38.dp, iconSize = 18.dp, cornerRadius = 11.dp)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(job.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Waiting \u00B7 ${HumanLabels.forTool(job.toolId).title}", style = AdaptiveType.label, color = c.ink3, maxLines = 1)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .sizeIn(minHeight = 40.dp)
+                                .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                                .background(c.surface2)
+                                .clickable { onCancel(job.id) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Cancel", style = AdaptiveType.labelStrong, color = c.ink)
                         }
                     }
                 }

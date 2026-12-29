@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -62,7 +63,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,6 +78,7 @@ import com.a2z.studio.designsystem.AdaptiveSpace
 import com.a2z.studio.designsystem.AdaptiveTheme
 import com.a2z.studio.designsystem.AdaptiveType
 import com.a2z.studio.engine.Formatters
+import com.a2z.studio.engine.HumanLabels
 import com.a2z.studio.engine.SizeEstimator
 import com.a2z.studio.engine.ToolCatalog
 import com.a2z.studio.model.AdvancedOptions
@@ -115,6 +119,7 @@ fun TaskScreen(
     stripExifDefault: Boolean,
     onAddMoreFiles: () -> Unit,
     onRemoveFile: (String) -> Unit,
+    onMoveFile: (Int, Int) -> Unit = { _, _ -> },
     onStartTask: (TaskConfig, String?) -> Unit,
     onSavePreset: (String, TaskConfig) -> Unit,
     onClearCache: () -> Unit,
@@ -189,6 +194,24 @@ fun TaskScreen(
                     context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
                 }.getOrNull()
             }
+        } else if (lead != null && lead.category == FileCategory.VIDEO) {
+            withContext(Dispatchers.IO) {
+                val mmr = android.media.MediaMetadataRetriever()
+                try {
+                    mmr.setDataSource(context, android.net.Uri.parse(lead.uriString))
+                    mmr.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { frame ->
+                        val maxSide = maxOf(frame.width, frame.height).coerceAtLeast(1)
+                        if (maxSide > 240) {
+                            val scale = 240f / maxSide
+                            android.graphics.Bitmap.createScaledBitmap(frame, (frame.width * scale).toInt().coerceAtLeast(1), (frame.height * scale).toInt().coerceAtLeast(1), true)
+                        } else frame
+                    }
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    runCatching { mmr.release() }
+                }
+            }
         } else null
     }
 
@@ -256,9 +279,9 @@ fun TaskScreen(
             .statusBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Focused Top Bar: shows the exact operation name + clean Switch pill when multiple tools apply
+            // Focused Top Bar: plain-English operation name + clean Switch pill when multiple tools apply
             TopScreenBar(
-                title = selectedTool.title,
+                title = HumanLabels.forTool(selectedTool).title,
                 onBack = onBack,
                 trailing = if (files.isNotEmpty() && applicable.size > 1) {
                     {
@@ -321,12 +344,13 @@ fun TaskScreen(
                     }
                 } else if (files.isEmpty()) {
                     item {
+                        val copy = HumanLabels.forTool(selectedTool)
                         StateCallout(
                             tone = CalloutTone.NEUTRAL,
                             icon = toolIcon(selectedTool),
-                            title = "Pick files for ${selectedTool.title}",
-                            message = selectedTool.description,
-                            primaryLabel = "Add files",
+                            title = "Choose files for ${copy.title}",
+                            message = copy.subtitle,
+                            primaryLabel = "Browse files",
                             onPrimary = onAddMoreFiles
                         )
                     }
@@ -389,36 +413,108 @@ fun TaskScreen(
                                 }
                                 if (files.size > 1) {
                                     HorizontalDivider(color = c.hairline)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("Apply settings to all ${files.size} files", style = AdaptiveType.labelStrong, color = c.ink2)
-                                        AdaptiveSwitch(checked = applyToAllBatch, onCheckedChange = { applyToAllBatch = it }, contentDesc = "Apply settings to all files")
-                                    }
-                                    Row(
-                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        files.forEach { f ->
-                                            Row(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(AdaptiveRadius.pill))
-                                                    .background(c.surface2)
-                                                    .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Text(f.displayName, style = AdaptiveType.label, color = c.ink, maxLines = 1)
-                                                Icon(
-                                                    AdaptiveIcons.Close,
-                                                    "Remove ${f.displayName}",
-                                                    tint = c.ink3,
+                                    if (selectedTool == ToolId.PDF_MERGE) {
+                                        Text(
+                                            "MERGE ORDER (${files.size} PDFS)",
+                                            style = AdaptiveType.section,
+                                            color = c.ink3
+                                        )
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(AdaptiveRadius.control))
+                                                .background(c.surface2)
+                                                .border(1.dp, c.hairline, RoundedCornerShape(AdaptiveRadius.control))
+                                        ) {
+                                            files.forEachIndexed { idx, f ->
+                                                if (idx > 0) HorizontalDivider(color = c.hairline)
+                                                Row(
                                                     modifier = Modifier
-                                                        .size(15.dp)
-                                                        .clickable { onRemoveFile(f.uriString) }
-                                                )
+                                                        .fillMaxWidth()
+                                                        .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Text(
+                                                        "${idx + 1}.",
+                                                        style = AdaptiveType.tabular.copy(fontWeight = FontWeight.SemiBold),
+                                                        color = c.accent
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(f.displayName, style = AdaptiveType.labelStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        Text(HumanLabels.fileMetadataLine(f), style = AdaptiveType.tabular, color = c.ink3, maxLines = 1)
+                                                    }
+                                                    if (idx > 0) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(34.dp)
+                                                                .clip(CircleShape)
+                                                                .background(c.surface)
+                                                                .clickable { onMoveFile(idx, idx - 1) }
+                                                                .semantics { contentDescription = "Move ${f.displayName} up" },
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Icon(AdaptiveIcons.ChevronDown, null, tint = c.ink2, modifier = Modifier.size(15.dp).graphicsLayer { rotationZ = 180f })
+                                                        }
+                                                    }
+                                                    if (idx < files.lastIndex) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(34.dp)
+                                                                .clip(CircleShape)
+                                                                .background(c.surface)
+                                                                .clickable { onMoveFile(idx, idx + 1) }
+                                                                .semantics { contentDescription = "Move ${f.displayName} down" },
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Icon(AdaptiveIcons.ChevronDown, null, tint = c.ink2, modifier = Modifier.size(15.dp))
+                                                        }
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(34.dp)
+                                                            .clip(CircleShape)
+                                                            .clickable { onRemoveFile(f.uriString) }
+                                                            .semantics { contentDescription = "Remove ${f.displayName}" },
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(AdaptiveIcons.Close, null, tint = c.ink3, modifier = Modifier.size(15.dp))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Apply settings to all ${files.size} files", style = AdaptiveType.labelStrong, color = c.ink2)
+                                            AdaptiveSwitch(checked = applyToAllBatch, onCheckedChange = { applyToAllBatch = it }, contentDesc = "Apply settings to all files")
+                                        }
+                                        Row(
+                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            files.forEach { f ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                                                        .background(c.surface2)
+                                                        .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text(f.displayName, style = AdaptiveType.label, color = c.ink, maxLines = 1)
+                                                    Icon(
+                                                        AdaptiveIcons.Close,
+                                                        "Remove ${f.displayName}",
+                                                        tint = c.ink3,
+                                                        modifier = Modifier
+                                                            .size(15.dp)
+                                                            .clickable { onRemoveFile(f.uriString) }
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -517,7 +613,8 @@ fun TaskScreen(
                     // 3. Dedicated Operation-Specific Settings (shown directly — zero hunting!)
                     val hasDedicatedPanel = selectedTool in setOf(
                         ToolId.IMAGE_RESIZE, ToolId.IMAGE_TRANSFORM,
-                        ToolId.VIDEO_TRIM, ToolId.VIDEO_TO_GIF,
+                        ToolId.VIDEO_TRIM, ToolId.VIDEO_TO_GIF, ToolId.VIDEO_FRAME_GRAB,
+                        ToolId.AUDIO_TRIM,
                         ToolId.PDF_COMPRESS, ToolId.PDF_SPLIT, ToolId.PDF_ROTATE, ToolId.PDF_TO_IMAGES,
                         ToolId.PDF_SECURITY, ToolId.TEXT_UTILITY, ToolId.ARCHIVE_EXTRACT, ToolId.CHECKSUM_HASH
                     )
@@ -532,6 +629,7 @@ fun TaskScreen(
                                     ) {
                                         DedicatedOperationControls(
                                             tool = selectedTool,
+                                            leadFile = lead,
                                             advanced = advanced,
                                             onChange = { advanced = it }
                                         )
@@ -585,18 +683,39 @@ fun TaskScreen(
                                 }
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.headerToBody)) {
-                                Text(
-                                    when (selectedTool) {
-                                        ToolId.IMAGE_CONVERT -> "PHOTO FORMAT (${formats.size})"
-                                        ToolId.VIDEO_CONVERT -> "VIDEO FORMAT (${formats.size})"
-                                        ToolId.AUDIO_CONVERT, ToolId.VIDEO_EXTRACT_AUDIO -> "AUDIO FORMAT (${formats.size})"
-                                        ToolId.ARCHIVE_CREATE -> "ARCHIVE FORMAT (${formats.size})"
-                                        ToolId.TEXT_UTILITY -> "OUTPUT FORMAT (${formats.size})"
-                                        else -> "OUTPUT FORMAT"
-                                    },
-                                    style = AdaptiveType.section,
-                                    color = c.ink3
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        when (selectedTool) {
+                                            ToolId.IMAGE_CONVERT -> "PHOTO FORMAT (${formats.size})"
+                                            ToolId.VIDEO_CONVERT -> "VIDEO FORMAT (${formats.size})"
+                                            ToolId.AUDIO_CONVERT, ToolId.VIDEO_EXTRACT_AUDIO -> "AUDIO FORMAT (${formats.size})"
+                                            ToolId.ARCHIVE_CREATE -> "ARCHIVE FORMAT (${formats.size})"
+                                            ToolId.TEXT_UTILITY -> "OUTPUT FORMAT (${formats.size})"
+                                            else -> "OUTPUT FORMAT"
+                                        },
+                                        style = AdaptiveType.section,
+                                        color = c.ink3
+                                    )
+                                    if (lead != null && lead.detectedExt.isNotBlank()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                                                .background(c.surface2)
+                                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                                        ) {
+                                            Text(
+                                                "${lead.detectedExt.uppercase(Locale.US)} \u2192 ${selectedFormat.simpleLabel}",
+                                                style = AdaptiveType.tabular.copy(fontWeight = FontWeight.SemiBold),
+                                                color = c.ink2,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
                                 if (formats.size > 8) {
                                     val filterHint = when (selectedTool) {
                                         ToolId.IMAGE_CONVERT -> "Filter ${formats.size} photo formats (e.g. avif, qoi, tiff)\u2026"
@@ -695,7 +814,7 @@ fun TaskScreen(
                                                     .padding(horizontal = 10.dp, vertical = 10.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Text(pr.label, style = AdaptiveType.labelStrong, color = if (on) c.accent else c.ink, maxLines = 1)
+                                                Text(HumanLabels.presetLabel(pr), style = AdaptiveType.labelStrong, color = if (on) c.accent else c.ink, maxLines = 1)
                                             }
                                         }
                                     }
@@ -882,6 +1001,20 @@ fun TaskScreen(
                                         verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         HorizontalDivider(color = c.hairline)
+                                        if (selectedTool in setOf(ToolId.AUDIO_COMPRESS, ToolId.AUDIO_CONVERT, ToolId.VIDEO_EXTRACT_AUDIO) && !isLosslessFmt) {
+                                            Text("Audio bitrate", style = AdaptiveType.bodyStrong, color = c.ink)
+                                            FlowRow(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                listOf(null to "Auto", 64 to "64 kbps", 96 to "96 kbps", 128 to "128 kbps", 192 to "192 kbps", 320 to "320 kbps").forEach { (kbps, lbl) ->
+                                                    OptionChip(lbl, advanced.audioBitrateKbps == kbps) {
+                                                        advanced = advanced.copy(audioBitrateKbps = kbps)
+                                                    }
+                                                }
+                                            }
+                                        }
                                         if (showMetadataToggle) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -924,11 +1057,15 @@ fun TaskScreen(
             MorphingActionButton(
                 state = ctaState,
                 idleText = when {
-                    files.isEmpty() -> "Add files to start"
-                    showEstimateCard -> "Start · Est. ${Formatters.bytes(estimate.estimatedBytes)}"
-                    else -> "Start ${selectedTool.shortTitle}"
+                    files.isEmpty() -> "Choose files to start"
+                    showEstimateCard -> "Start \u00B7 Est. ${Formatters.bytes(estimate.estimatedBytes)}"
+                    else -> "Start ${HumanLabels.forTool(selectedTool).title}"
                 },
-                runningText = "${activeJob?.statusMessage ?: "Working"} · ${((activeJob?.progress ?: 0f) * 100).toInt()}%",
+                runningText = if ((activeJob?.progress ?: 0f) <= 0.03f) {
+                    activeJob?.statusMessage ?: "Working\u2026"
+                } else {
+                    "${activeJob?.statusMessage ?: "Working"} \u00B7 ${((activeJob?.progress ?: 0f) * 100).toInt()}%"
+                },
                 doneText = "Done · View result",
                 progress = activeJob?.progress ?: 0f,
                 enabled = !isInspecting && !hasCorrupt,
@@ -981,8 +1118,9 @@ fun TaskScreen(
                         ) {
                             CategoryIconBadge(t.category, toolIcon(t), size = 34.dp, iconSize = 17.dp, cornerRadius = 10.dp)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(t.title, style = AdaptiveType.bodyStrong, color = c.ink)
-                                Text(t.description, style = AdaptiveType.label, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val tCopy = HumanLabels.forTool(t)
+                                Text(tCopy.title, style = AdaptiveType.bodyStrong, color = c.ink)
+                                Text(tCopy.subtitle, style = AdaptiveType.label, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             if (active) Icon(AdaptiveIcons.Check, "Active", tint = c.accent, modifier = Modifier.size(18.dp))
                         }
@@ -1022,13 +1160,28 @@ fun TaskScreen(
 @Composable
 private fun DedicatedOperationControls(
     tool: ToolId,
+    leadFile: InputFileInfo?,
     advanced: AdvancedOptions,
     onChange: (AdvancedOptions) -> Unit
 ) {
     val c = AdaptiveTheme.colors
+    val durationMs = leadFile?.durationMs ?: 0L
     when (tool) {
         ToolId.IMAGE_RESIZE -> {
-            Text("Max dimension", style = AdaptiveType.bodyStrong, color = c.ink)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Max dimension", style = AdaptiveType.bodyStrong, color = c.ink)
+                if (advanced.maxWidthOrEdge != null || advanced.cropRatio != "Original") {
+                    Text(
+                        "Reset",
+                        style = AdaptiveType.labelStrong,
+                        color = c.accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onChange(advanced.copy(maxWidthOrEdge = null, cropRatio = "Original")) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(null to "Auto (1920 px)", 640 to "640 px", 1080 to "1080 px", 1440 to "1440 px", 1920 to "1920 px", 2560 to "2560 px").forEach { (px, lbl) ->
                     OptionChip(lbl, advanced.maxWidthOrEdge == px) { onChange(advanced.copy(maxWidthOrEdge = px)) }
@@ -1042,7 +1195,20 @@ private fun DedicatedOperationControls(
             }
         }
         ToolId.IMAGE_TRANSFORM -> {
-            Text("Rotate", style = AdaptiveType.bodyStrong, color = c.ink)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Rotate", style = AdaptiveType.bodyStrong, color = c.ink)
+                if (advanced.rotateDegrees != 0 || advanced.flipHorizontal) {
+                    Text(
+                        "Reset",
+                        style = AdaptiveType.labelStrong,
+                        color = c.accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onChange(advanced.copy(rotateDegrees = 0, flipHorizontal = false)) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0, 90, 180, 270).forEach { deg ->
                     OptionChip("$deg\u00B0", advanced.rotateDegrees == deg) { onChange(advanced.copy(rotateDegrees = deg)) }
@@ -1062,11 +1228,15 @@ private fun DedicatedOperationControls(
             }
         }
         ToolId.VIDEO_TRIM -> {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Mute audio track", style = AdaptiveType.bodyStrong, color = c.ink)
-                AdaptiveSwitch(checked = advanced.muteAudio, onCheckedChange = { onChange(advanced.copy(muteAudio = it)) }, contentDesc = "Mute audio track")
+            if (durationMs > 1000L) {
+                TrimRangeControls(durationMs = durationMs, advanced = advanced, onChange = onChange)
+                HorizontalDivider(color = c.hairline)
             }
-            Text("Resolution & FPS", style = AdaptiveType.bodyStrong, color = c.ink)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Remove sound (mute)", style = AdaptiveType.bodyStrong, color = c.ink)
+                AdaptiveSwitch(checked = advanced.muteAudio, onCheckedChange = { onChange(advanced.copy(muteAudio = it)) }, contentDesc = "Remove sound from video")
+            }
+            Text("Resolution & frame rate", style = AdaptiveType.bodyStrong, color = c.ink)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(null to "Auto Res", 720 to "720p", 1080 to "1080p", 2160 to "4K").forEach { (px, lbl) ->
                     OptionChip(lbl, advanced.maxWidthOrEdge == px) { onChange(advanced.copy(maxWidthOrEdge = px)) }
@@ -1078,7 +1248,41 @@ private fun DedicatedOperationControls(
                 }
             }
         }
+        ToolId.AUDIO_TRIM -> {
+            if (durationMs > 1000L) {
+                TrimRangeControls(durationMs = durationMs, advanced = advanced, onChange = onChange)
+            } else {
+                Text("Choose a longer audio clip to trim start and end points.", style = AdaptiveType.label, color = c.ink3)
+            }
+        }
+        ToolId.VIDEO_FRAME_GRAB -> {
+            if (durationMs > 1000L) {
+                val maxSec = (durationMs / 1000f).coerceAtLeast(1f)
+                val curSec = (advanced.frameGrabMs / 1000f).coerceIn(0f, maxSec)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Frame position", style = AdaptiveType.bodyStrong, color = c.ink)
+                    Text(Formatters.duration(advanced.frameGrabMs.coerceIn(0L, durationMs)), style = AdaptiveType.tabular.copy(fontWeight = FontWeight.SemiBold), color = c.accent)
+                }
+                Slider(
+                    value = curSec,
+                    onValueChange = { s -> onChange(advanced.copy(frameGrabMs = (s * 1000f).toLong().coerceIn(0L, durationMs))) },
+                    valueRange = 0f..maxSec,
+                    colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.surface3),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Select video timestamp to capture" }
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("00:00", style = AdaptiveType.tabular, color = c.ink3)
+                    Text(Formatters.duration(durationMs), style = AdaptiveType.tabular, color = c.ink3)
+                }
+            } else {
+                Text("Captures the opening frame of this clip.", style = AdaptiveType.label, color = c.ink3)
+            }
+        }
         ToolId.VIDEO_TO_GIF -> {
+            if (durationMs > 1000L) {
+                TrimRangeControls(durationMs = durationMs, advanced = advanced, onChange = onChange)
+                HorizontalDivider(color = c.hairline)
+            }
             Text("GIF width", style = AdaptiveType.bodyStrong, color = c.ink)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(320, 480, 640).forEach { w ->
@@ -1095,22 +1299,36 @@ private fun DedicatedOperationControls(
         ToolId.PDF_COMPRESS -> {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text("Downsample embedded images", style = AdaptiveType.bodyStrong, color = c.ink)
-                    Text("Smaller file with gentle photo compression", style = AdaptiveType.label, color = c.ink3)
+                    Text("Shrink photos inside PDF", style = AdaptiveType.bodyStrong, color = c.ink)
+                    Text("Smaller file while keeping text sharp", style = AdaptiveType.label, color = c.ink3)
                 }
-                AdaptiveSwitch(checked = advanced.pdfDownsample, onCheckedChange = { onChange(advanced.copy(pdfDownsample = it)) }, contentDesc = "Downsample embedded images")
+                AdaptiveSwitch(checked = advanced.pdfDownsample, onCheckedChange = { onChange(advanced.copy(pdfDownsample = it)) }, contentDesc = "Shrink photos inside PDF")
             }
         }
         ToolId.PDF_SPLIT -> {
+            val totalPages = leadFile?.pageCount ?: 0
             OutlinedTextField(
                 value = advanced.pageRange,
                 onValueChange = { onChange(advanced.copy(pageRange = it)) },
                 label = { Text("Pages (e.g. 1-3,5)") },
+                supportingText = if (totalPages > 0) {
+                    { Text("1\u2013$totalPages pages available", style = AdaptiveType.tabular, color = c.ink3) }
+                } else null,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+            if (totalPages > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OptionChip("All pages", advanced.pageRange == "1-$totalPages") {
+                        onChange(advanced.copy(pageRange = "1-$totalPages", splitEveryPage = false))
+                    }
+                    OptionChip("Clear", advanced.pageRange.isEmpty()) {
+                        onChange(advanced.copy(pageRange = ""))
+                    }
+                }
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Split every page into its own PDF", style = AdaptiveType.bodyStrong, color = c.ink)
+                Text("Save every page as its own PDF", style = AdaptiveType.bodyStrong, color = c.ink)
                 AdaptiveSwitch(checked = advanced.splitEveryPage, onCheckedChange = { onChange(advanced.copy(splitEveryPage = it)) }, contentDesc = "Split every page")
             }
         }
@@ -1125,10 +1343,10 @@ private fun DedicatedOperationControls(
             }
         }
         ToolId.PDF_TO_IMAGES -> {
-            Text("Render sharpness", style = AdaptiveType.bodyStrong, color = c.ink)
+            Text("Image sharpness", style = AdaptiveType.bodyStrong, color = c.ink)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(96, 150, 220, 300).forEach { dpi ->
-                    OptionChip("$dpi DPI", advanced.pdfDpi == dpi) { onChange(advanced.copy(pdfDpi = dpi)) }
+                listOf(96 to "Standard (96 DPI)", 150 to "Balanced (150 DPI)", 220 to "Sharp (220 DPI)", 300 to "Print (300 DPI)").forEach { (dpi, lbl) ->
+                    OptionChip(lbl, advanced.pdfDpi == dpi) { onChange(advanced.copy(pdfDpi = dpi)) }
                 }
             }
         }
@@ -1136,11 +1354,11 @@ private fun DedicatedOperationControls(
             Text("Action", style = AdaptiveType.bodyStrong, color = c.ink)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OptionChip("Unlock PDF", !advanced.protectPdf) { onChange(advanced.copy(protectPdf = false)) }
-                OptionChip("Lock (AES-128)", advanced.protectPdf) { onChange(advanced.copy(protectPdf = true)) }
+                OptionChip("Lock with password", advanced.protectPdf) { onChange(advanced.copy(protectPdf = true)) }
             }
         }
         ToolId.TEXT_UTILITY -> {
-            Text("Text action", style = AdaptiveType.bodyStrong, color = c.ink)
+            Text("What to do with text", style = AdaptiveType.bodyStrong, color = c.ink)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Format", "Minify", "Clean UTF-8", "To PDF").forEach { act ->
                     OptionChip(act, advanced.textAction == act) { onChange(advanced.copy(textAction = act)) }
@@ -1148,7 +1366,7 @@ private fun DedicatedOperationControls(
             }
         }
         ToolId.CHECKSUM_HASH -> {
-            Text("Fingerprint algorithm", style = AdaptiveType.bodyStrong, color = c.ink)
+            Text("Verification type", style = AdaptiveType.bodyStrong, color = c.ink)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("SHA-256", "SHA-1", "MD5").forEach { algo ->
                     OptionChip(algo, advanced.hashAlgorithm == algo) { onChange(advanced.copy(hashAlgorithm = algo)) }
@@ -1159,7 +1377,7 @@ private fun DedicatedOperationControls(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(AdaptiveIcons.Shield, null, tint = c.ok, modifier = Modifier.size(18.dp))
                 Text(
-                    "Safely unpacks with path-traversal (Zip Slip) and zip-bomb size guards enabled.",
+                    "Safely unpacks archives while blocking unsafe paths and oversized zip bombs.",
                     style = AdaptiveType.body,
                     color = c.ink2
                 )
@@ -1170,15 +1388,59 @@ private fun DedicatedOperationControls(
 }
 
 @Composable
+private fun TrimRangeControls(
+    durationMs: Long,
+    advanced: AdvancedOptions,
+    onChange: (AdvancedOptions) -> Unit
+) {
+    val c = AdaptiveTheme.colors
+    val maxSec = (durationMs / 1000f).coerceAtLeast(1f)
+    val startMs = advanced.trimStartMs.coerceIn(0L, durationMs - 500L)
+    val endMs = if (advanced.trimEndMs > startMs) advanced.trimEndMs.coerceIn(startMs + 500L, durationMs) else durationMs
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text("Keep clip range", style = AdaptiveType.bodyStrong, color = c.ink)
+        if (startMs > 0L || endMs < durationMs) {
+            Text(
+                "Reset",
+                style = AdaptiveType.labelStrong,
+                color = c.accent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onChange(advanced.copy(trimStartMs = 0L, trimEndMs = 0L)) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+    }
+    RangeSlider(
+        value = (startMs / 1000f)..(endMs / 1000f),
+        onValueChange = { range ->
+            val s = (range.start * 1000f).toLong().coerceIn(0L, durationMs - 500L)
+            val e = (range.endInclusive * 1000f).toLong().coerceIn(s + 500L, durationMs)
+            onChange(advanced.copy(trimStartMs = s, trimEndMs = e))
+        },
+        valueRange = 0f..maxSec,
+        colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.surface3),
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Trim start and end range" }
+    )
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("Start: ${Formatters.duration(startMs)}", style = AdaptiveType.tabular, color = c.ink2)
+        Text("Length: ${Formatters.duration(endMs - startMs)}", style = AdaptiveType.tabular.copy(fontWeight = FontWeight.SemiBold), color = c.accent)
+        Text("End: ${Formatters.duration(endMs)}", style = AdaptiveType.tabular, color = c.ink2)
+    }
+}
+
+@Composable
 private fun PresetTile(preset: SmartPreset, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = AdaptiveTheme.colors
+    val label = HumanLabels.presetLabel(preset)
+    val sub = HumanLabels.presetSubtitle(preset)
     AdaptiveTile(
-        modifier = modifier.height(76.dp),
+        modifier = modifier.sizeIn(minHeight = 76.dp),
         cornerRadius = AdaptiveRadius.tile,
         backgroundColor = if (selected) c.accentSoft else c.surface,
         borderColor = if (selected) c.accent else c.hairline,
         onClick = onClick,
-        contentDesc = "${preset.label}, ${preset.subtitle}"
+        contentDesc = "$label, $sub"
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(14.dp),
@@ -1189,7 +1451,7 @@ private fun PresetTile(preset: SmartPreset, selected: Boolean, modifier: Modifie
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(preset.label, style = AdaptiveType.title, color = c.ink, maxLines = 1, modifier = Modifier.weight(1f))
+                Text(label, style = AdaptiveType.title, color = c.ink, maxLines = 1, modifier = Modifier.weight(1f))
                 if (selected) {
                     Box(
                         modifier = Modifier
@@ -1202,7 +1464,7 @@ private fun PresetTile(preset: SmartPreset, selected: Boolean, modifier: Modifie
                     }
                 }
             }
-            Text(preset.subtitle, style = AdaptiveType.label, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = AdaptiveType.label, color = c.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
