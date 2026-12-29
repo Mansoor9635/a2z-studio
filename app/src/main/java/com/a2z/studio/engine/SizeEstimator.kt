@@ -74,9 +74,9 @@ object SizeEstimator {
                     SmartPreset.TARGET_SIZE -> "Auto Q"
                 }
                 val target = if (config.preset == SmartPreset.TARGET_SIZE) {
-                    (config.advanced.targetSizeMb * 1024 * 1024 * files.size).toLong()
+                    (config.advanced.targetSizeKb.coerceAtLeast(5L) * 1024L * files.size.coerceAtLeast(1))
                 } else (totalBytes * factor).toLong()
-                Triple(target.coerceAtLeast(8_192L), "$qLabel · ${config.outputFormat.label}", max(1, files.size))
+                Triple(target.coerceAtLeast(5_120L), "$qLabel · ${config.outputFormat.label}", max(1, files.size))
             }
 
             ToolId.IMAGES_TO_PDF -> Triple(
@@ -91,8 +91,8 @@ object SizeEstimator {
                     SmartPreset.BALANCED -> 4_000
                     SmartPreset.BEST_QUALITY -> 8_500
                     SmartPreset.TARGET_SIZE -> {
-                        val bytesTarget = config.advanced.targetSizeMb * 1_048_576.0
-                        ((bytesTarget * 8.0) / durationSec / 1000.0).toInt().coerceIn(300, 20_000)
+                        val bytesTarget = config.advanced.targetSizeKb.coerceAtLeast(32L) * 1024.0
+                        ((bytesTarget * 8.0) / durationSec / 1000.0).toInt().coerceIn(200, 20_000)
                     }
                 }
                 val audioKbps = if (config.advanced.muteAudio) 0 else 128
@@ -127,7 +127,10 @@ object SizeEstimator {
                         SmartPreset.SMALLEST -> 64
                         SmartPreset.BALANCED -> 128
                         SmartPreset.BEST_QUALITY -> 256
-                        SmartPreset.TARGET_SIZE -> 96
+                        SmartPreset.TARGET_SIZE -> {
+                        val bytesTarget = config.advanced.targetSizeKb.coerceAtLeast(16L) * 1024.0
+                        ((bytesTarget * 8.0) / durationSec / 1000.0).toInt().coerceIn(32, 320)
+                    }
                     }
                 }
                 val est = if (first != null && first.durationMs > 0L) {

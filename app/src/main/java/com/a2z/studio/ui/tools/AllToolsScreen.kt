@@ -101,7 +101,7 @@ fun AllToolsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("All tools", style = AdaptiveType.display, color = c.ink)
                 Text(
-                    "${ToolId.entries.size} built-in tools · tap pin to customize Home",
+                    "${ToolId.entries.size} tools",
                     style = AdaptiveType.label,
                     color = c.ink3
                 )
@@ -233,7 +233,11 @@ fun AllToolsScreen(
                     AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                         tools.forEachIndexed { idx, tool ->
                             if (idx > 0) {
-                                androidx.compose.material3.HorizontalDivider(color = c.hairline, thickness = 1.dp)
+                                androidx.compose.material3.HorizontalDivider(
+                                    color = c.hairline,
+                                    thickness = 1.dp,
+                                    modifier = Modifier.padding(start = 68.dp, end = 16.dp)
+                                )
                             }
                             val pinned = tool in pinnedTools
                             val badgeText = if (!showTech) null else when {

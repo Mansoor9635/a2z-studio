@@ -47,9 +47,8 @@ import com.a2z.studio.model.JobRecord
 import com.a2z.studio.model.JobStatus
 import com.a2z.studio.model.ToolId
 import com.a2z.studio.ui.components.AdaptiveTile
-import com.a2z.studio.ui.components.CalloutTone
 import com.a2z.studio.ui.components.CategoryIconBadge
-import com.a2z.studio.ui.components.StateCallout
+import com.a2z.studio.ui.components.pressScale
 import com.a2z.studio.ui.components.toolIcon
 
 @Composable
@@ -99,7 +98,7 @@ fun HomeScreen(
             top = AdaptiveSpace.md,
             bottom = AdaptiveSpace.dockBottomClearance
         ),
-        verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.lg)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         // Brand Header
         item {
@@ -134,7 +133,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .size(AdaptiveSpace.minTouch)
                         .clip(CircleShape)
-                        .background(c.surface2)
+                        .background(c.surface)
                         .clickable(onClick = onOpenSettings)
                         .semantics {
                             role = Role.Button
@@ -171,42 +170,47 @@ fun HomeScreen(
 
         // Hero Primary File-First CTA Tile
         item {
+            val heroInteraction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .pressScale(heroInteraction, 0.98f)
                     .clip(RoundedCornerShape(AdaptiveRadius.hero))
                     .background(c.accent)
-                    .clickable(onClick = onPickFiles)
+                    .clickable(
+                        interactionSource = heroInteraction,
+                        indication = androidx.compose.material3.ripple(bounded = true),
+                        onClick = onPickFiles
+                    )
                     .padding(AdaptiveSpace.lg)
                     .semantics {
                         role = Role.Button
                         contentDescription = "Add files to auto-detect type and convert or compress"
                     },
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
-                            "File-first · Auto-detect",
+                            "Auto-detect any file",
                             style = AdaptiveType.label,
                             color = c.accentInk.copy(alpha = 0.85f)
                         )
-                        Spacer(Modifier.height(4.dp))
                         Text(
                             "Add files",
-                            style = AdaptiveType.titleLg,
+                            style = AdaptiveType.display,
                             color = c.accentInk
                         )
                     }
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.18f)),
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (c.isDark) c.accentInk.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.20f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(AdaptiveIcons.Plus, null, tint = c.accentInk, modifier = Modifier.size(22.dp))
@@ -214,18 +218,18 @@ fun HomeScreen(
                 }
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.sm)
                 ) {
-                    HeroQuickPill("Gallery", c.accentInk, onPickGallery)
-                    HeroQuickPill("Documents", c.accentInk, onPickFiles)
-                    HeroQuickPill("Batch", c.accentInk, onPickFiles)
+                    HeroQuickPill("Gallery", AdaptiveIcons.Image, c.accentInk, onPickGallery)
+                    HeroQuickPill("Files", AdaptiveIcons.Folder, c.accentInk, onPickFiles)
+                    HeroQuickPill("Batch", AdaptiveIcons.Grid, c.accentInk, onPickFiles)
                 }
             }
         }
 
-        // Asymmetric Modular Pinned Tools Bento (NOT a wall of identical cards)
+        // Exact 8dp-Grid Modular Pinned Tools (12dp gutter everywhere: 76 + 12 + 76 = 164dp exact!)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -249,23 +253,24 @@ fun HomeScreen(
                 val bottomLeft = pins.getOrNull(3) ?: ToolId.VIDEO_EXTRACT_AUDIO
                 val bottomRight = pins.getOrNull(4) ?: ToolId.ARCHIVE_CREATE
 
+                val largeFont = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.25f
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)
                 ) {
-                    // Featured 2-row Hero Tile (7/12 weight)
+                    // Featured 2-row Hero Tile (exact height 164dp = 76 + 12 + 76 at default scale; expands at large font scale)
                     AdaptiveTile(
                         modifier = Modifier
-                            .weight(1.35f)
-                            .height(164.dp),
-                        cornerRadius = AdaptiveRadius.tileLg,
+                            .weight(1.1f)
+                            .then(if (largeFont) Modifier.sizeIn(minHeight = 164.dp) else Modifier.height(164.dp)),
+                        cornerRadius = AdaptiveRadius.tile,
                         onClick = { onOpenTool(lead) },
                         contentDesc = "${lead.title}, ${lead.description}"
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(14.dp),
+                                .padding(AdaptiveSpace.lg),
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
@@ -273,7 +278,7 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                CategoryIconBadge(lead.category, toolIcon(lead))
+                                CategoryIconBadge(lead.category, toolIcon(lead), size = 40.dp, iconSize = 20.dp, cornerRadius = 12.dp)
                                 if (showTech && lead.category.name == "VIDEO" && caps?.hasHwH264 == true) {
                                     Box(
                                         modifier = Modifier
@@ -285,17 +290,17 @@ fun HomeScreen(
                                     }
                                 }
                             }
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
                                     lead.title,
-                                    style = AdaptiveType.title,
+                                    style = AdaptiveType.titleLg,
                                     color = c.ink,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     "Balanced · Auto",
-                                    style = AdaptiveType.tabular,
+                                    style = AdaptiveType.label,
                                     color = c.ink3,
                                     maxLines = 1
                                 )
@@ -303,23 +308,25 @@ fun HomeScreen(
                         }
                     }
 
-                    // Two stacked compact tiles (5/12 weight)
+                    // Two stacked tiles (exact 76dp each + 12dp gap = 164dp at default scale)
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)
                     ) {
-                        CompactPinnedTile(sideTop, Modifier.height(77.dp)) { onOpenTool(sideTop) }
-                        CompactPinnedTile(sideBottom, Modifier.height(77.dp)) { onOpenTool(sideBottom) }
+                        val sideMod = if (largeFont) Modifier.sizeIn(minHeight = 76.dp) else Modifier.height(76.dp)
+                        CompactPinnedTile(sideTop, sideMod) { onOpenTool(sideTop) }
+                        CompactPinnedTile(sideBottom, sideMod) { onOpenTool(sideBottom) }
                     }
                 }
 
-                // Bottom paired compact tiles
+                // Bottom paired tiles (exact 76dp each, 12dp gap at default scale)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)
                 ) {
-                    InlinePinnedTile(bottomLeft, Modifier.weight(1f)) { onOpenTool(bottomLeft) }
-                    InlinePinnedTile(bottomRight, Modifier.weight(1f)) { onOpenTool(bottomRight) }
+                    val botMod = if (largeFont) Modifier.weight(1f).sizeIn(minHeight = 76.dp) else Modifier.weight(1f).height(76.dp)
+                    InlinePinnedTile(bottomLeft, botMod) { onOpenTool(bottomLeft) }
+                    InlinePinnedTile(bottomRight, botMod) { onOpenTool(bottomRight) }
                 }
             }
         }
@@ -343,19 +350,38 @@ fun HomeScreen(
                 }
 
                 if (finished.isEmpty()) {
-                    StateCallout(
-                        tone = CalloutTone.NEUTRAL,
-                        icon = AdaptiveIcons.Folder,
-                        title = "No recent outputs yet",
-                        message = "Pick or share any photo, video, audio file, PDF, or archive to see applicable tools in one tap.",
-                        primaryLabel = "Add files",
-                        onPrimary = onPickFiles
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp, horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(c.surface2),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(AdaptiveIcons.Folder, null, tint = c.ink3, modifier = Modifier.size(22.dp))
+                        }
+                        Text("Your converted files appear here", style = AdaptiveType.title, color = c.ink)
+                        Text(
+                            "Tap Add files or share directly from any app to start.",
+                            style = AdaptiveType.label,
+                            color = c.ink3
+                        )
+                    }
                 } else {
                     AdaptiveTile(modifier = Modifier.fillMaxWidth()) {
                         finished.take(4).forEachIndexed { idx, job ->
                             if (idx > 0) {
-                                HorizontalDivider(color = c.hairline, thickness = 1.dp)
+                                HorizontalDivider(
+                                    color = c.hairline,
+                                    thickness = 1.dp,
+                                    modifier = Modifier.padding(start = 68.dp, end = 16.dp)
+                                )
                             }
                             Row(
                                 modifier = Modifier
@@ -392,6 +418,7 @@ fun HomeScreen(
                                     job.status == JobStatus.PARTIAL_FAILURE -> "${job.outputs.size} ok"
                                     job.toolId == ToolId.ARCHIVE_EXTRACT -> "Extracted"
                                     job.toolId == ToolId.CHECKSUM_HASH -> "Hashed"
+                                    job.toolId == ToolId.PDF_TO_IMAGES -> "${job.outputs.size} img"
                                     job.totalInputBytes > 0L && job.totalOutputBytes > 0L -> Formatters.deltaBadge(job.totalInputBytes, job.totalOutputBytes)
                                     else -> "Done"
                                 }
@@ -414,17 +441,26 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HeroQuickPill(label: String, tint: Color, onClick: () -> Unit) {
+private fun HeroQuickPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    onClick: () -> Unit
+) {
     val bg = if (AdaptiveTheme.colors.isDark) tint.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.18f)
-    Box(
+    val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Row(
         modifier = Modifier
-            .sizeIn(minHeight = 38.dp)
+            .sizeIn(minHeight = 40.dp)
+            .pressScale(interaction, 0.95f)
             .clip(RoundedCornerShape(AdaptiveRadius.pill))
             .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(15.dp))
         Text(label, style = AdaptiveType.labelStrong, color = tint, maxLines = 1)
     }
 }
@@ -434,17 +470,25 @@ private fun CompactPinnedTile(tool: ToolId, modifier: Modifier = Modifier, onCli
     val c = AdaptiveTheme.colors
     AdaptiveTile(
         modifier = modifier.fillMaxWidth(),
+        cornerRadius = AdaptiveRadius.tile,
         onClick = onClick,
         contentDesc = tool.title
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            CategoryIconBadge(tool.category, toolIcon(tool), size = 30.dp, iconSize = 15.dp, cornerRadius = 9.dp)
-            Text(tool.title, style = AdaptiveType.labelStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CategoryIconBadge(tool.category, toolIcon(tool), size = 36.dp, iconSize = 18.dp, cornerRadius = 11.dp)
+            Text(
+                tool.title,
+                style = AdaptiveType.title,
+                color = c.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -467,20 +511,21 @@ private fun InlinePinnedTile(tool: ToolId, modifier: Modifier = Modifier, onClic
         else -> tool.shortTitle
     }
     AdaptiveTile(
-        modifier = modifier.sizeIn(minHeight = 64.dp),
+        modifier = modifier,
+        cornerRadius = AdaptiveRadius.tile,
         onClick = onClick,
         contentDesc = tool.title
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 11.dp),
+                .fillMaxSize()
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            CategoryIconBadge(tool.category, toolIcon(tool), size = 34.dp, iconSize = 16.dp, cornerRadius = 10.dp)
+            CategoryIconBadge(tool.category, toolIcon(tool), size = 36.dp, iconSize = 18.dp, cornerRadius = 11.dp)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(label, style = AdaptiveType.bodyStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label, style = AdaptiveType.title, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = AdaptiveType.label, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

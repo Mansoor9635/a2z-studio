@@ -62,6 +62,7 @@ fun HistoryScreen(
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
     var filterCat by remember { mutableStateOf<FileCategory?>(null) }
+    var showClearConfirm by remember { mutableStateOf(false) }
 
     val history = remember(jobs, query, filterCat) {
         val q = query.trim().lowercase()
@@ -87,18 +88,27 @@ fun HistoryScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text("History", style = AdaptiveType.display, color = c.ink)
-                    Text("${history.size} recorded job(s)", style = AdaptiveType.tabular, color = c.ink3)
+                    Text(
+                        if (history.size == 1) "1 saved result" else "${history.size} saved results",
+                        style = AdaptiveType.tabular,
+                        color = c.ink3
+                    )
                 }
                 if (history.isNotEmpty()) {
-                    Text(
-                        "Clear",
-                        style = AdaptiveType.labelStrong,
-                        color = c.accent,
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onClearAll)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showClearConfirm = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "Clear",
+                            style = AdaptiveType.labelStrong,
+                            color = c.accent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }
@@ -164,9 +174,13 @@ fun HistoryScreen(
                             Text(job.title, style = AdaptiveType.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${job.toolId.title} \u00B7 ${job.statusMessage}", style = AdaptiveType.tabular, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (job.toolId == com.a2z.studio.model.ToolId.ARCHIVE_EXTRACT || job.toolId == com.a2z.studio.model.ToolId.CHECKSUM_HASH) {
+                        if (job.toolId in setOf(com.a2z.studio.model.ToolId.ARCHIVE_EXTRACT, com.a2z.studio.model.ToolId.CHECKSUM_HASH, com.a2z.studio.model.ToolId.PDF_TO_IMAGES)) {
                             Text(
-                                text = if (job.toolId == com.a2z.studio.model.ToolId.ARCHIVE_EXTRACT) "Extracted" else "Hashed",
+                                text = when (job.toolId) {
+                                    com.a2z.studio.model.ToolId.ARCHIVE_EXTRACT -> "Extracted"
+                                    com.a2z.studio.model.ToolId.CHECKSUM_HASH -> "Hashed"
+                                    else -> "${job.outputs.size} img"
+                                },
                                 style = AdaptiveType.labelStrong,
                                 color = c.ok
                             )
@@ -180,8 +194,8 @@ fun HistoryScreen(
                         }
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(AdaptiveSpace.minTouch)
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable { onDeleteJob(job.id) },
                             contentAlignment = Alignment.Center
                         ) {
@@ -191,6 +205,20 @@ fun HistoryScreen(
                 }
             }
         }
+    }
+
+    if (showClearConfirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            title = { Text("Clear history?") },
+            text = { Text("Removes finished job logs from History. Saved files on your phone are not deleted.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { showClearConfirm = false; onClearAll() }) { Text("Clear") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 

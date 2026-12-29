@@ -390,7 +390,10 @@ object MediaProcessor {
             SmartPreset.SMALLEST -> 64
             SmartPreset.BALANCED -> 128
             SmartPreset.BEST_QUALITY -> 256
-            SmartPreset.TARGET_SIZE -> 96
+            SmartPreset.TARGET_SIZE -> {
+                val secs = (input.durationMs / 1000.0).coerceAtLeast(1.0)
+                ((config.advanced.targetSizeKb.coerceAtLeast(16L) * 1024.0 * 8.0) / secs / 1000.0).toInt().coerceIn(32, 320)
+            }
         }
 
         when (config.outputFormat) {
@@ -407,7 +410,9 @@ object MediaProcessor {
                     SmartPreset.BEST_QUALITY -> 8000
                     SmartPreset.TARGET_SIZE -> {
                         val secs = (input.durationMs / 1000.0).coerceAtLeast(1.0)
-                        ((config.advanced.targetSizeMb * 1_048_576.0 * 8.0) / secs / 1000.0).toInt().coerceIn(300, 18000)
+                        val audioReserve = if (config.advanced.muteAudio) 0 else audioKbps
+                        val totalKbps = ((config.advanced.targetSizeKb.coerceAtLeast(32L) * 1024.0 * 8.0) / secs / 1000.0).toInt()
+                        (totalKbps - audioReserve).coerceIn(200, 18000)
                     }
                 }
                 val h = config.advanced.maxWidthOrEdge ?: when (config.preset) {

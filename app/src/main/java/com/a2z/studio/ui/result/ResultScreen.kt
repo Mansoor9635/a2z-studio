@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -227,9 +228,9 @@ fun ResultScreen(
                     }
                 }
 
-                // Hero Savings Card for Completed / Larger / Partial (skip delta ratio for extraction / checksum)
+                // Hero Savings Card for Completed / Larger / Partial (skip delta ratio for extraction / checksum / PDF->images)
                 val showSavingsCard = job.outputs.isNotEmpty() && job.totalInputBytes > 0L &&
-                    job.toolId != ToolId.ARCHIVE_EXTRACT && job.toolId != ToolId.CHECKSUM_HASH
+                    job.toolId !in setOf(ToolId.ARCHIVE_EXTRACT, ToolId.CHECKSUM_HASH, ToolId.PDF_TO_IMAGES)
                 if (showSavingsCard) {
                     item {
                         AdaptiveTile(modifier = Modifier.fillMaxWidth(), cornerRadius = AdaptiveRadius.hero) {
@@ -264,22 +265,34 @@ fun ResultScreen(
                                         )
                                     }
                                 }
-                                // Proportional bars
+                                // Animated proportional bars
                                 val maxSize = maxOf(job.totalInputBytes, job.totalOutputBytes).coerceAtLeast(1L).toFloat()
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                var barsReady by remember(job.id) { mutableStateOf(false) }
+                                androidx.compose.runtime.LaunchedEffect(job.id) { barsReady = true }
+                                val origFrac by animateFloatAsState(
+                                    targetValue = if (barsReady) job.totalInputBytes / maxSize else 0f,
+                                    animationSpec = com.a2z.studio.designsystem.AdaptiveMotion.adaptiveTween(AdaptiveTheme.reducedMotion, 360),
+                                    label = "origBar"
+                                )
+                                val outFrac by animateFloatAsState(
+                                    targetValue = if (barsReady) (job.totalOutputBytes / maxSize).coerceIn(0.03f, 1f) else 0f,
+                                    animationSpec = com.a2z.studio.designsystem.AdaptiveMotion.adaptiveTween(AdaptiveTheme.reducedMotion, 420),
+                                    label = "outBar"
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("Original", style = AdaptiveType.label, color = c.ink3)
                                         Text(Formatters.bytes(job.totalInputBytes), style = AdaptiveType.tabular, color = c.ink3)
                                     }
                                     Box(Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(AdaptiveRadius.pill)).background(c.surface3)) {
-                                        Box(Modifier.fillMaxHeight().fillMaxWidth(job.totalInputBytes / maxSize).clip(RoundedCornerShape(AdaptiveRadius.pill)).background(c.ink3.copy(alpha = 0.45f)))
+                                        Box(Modifier.fillMaxHeight().fillMaxWidth(origFrac).clip(RoundedCornerShape(AdaptiveRadius.pill)).background(c.ink3.copy(alpha = 0.45f)))
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("Output (${if (showTech) job.outputFormat.label else job.outputFormat.simpleLabel})", style = AdaptiveType.labelStrong, color = c.ink)
                                         Text(Formatters.bytes(job.totalOutputBytes), style = AdaptiveType.tabular.copy(fontWeight = FontWeight.SemiBold), color = if (isLarger) c.warn else c.ok)
                                     }
                                     Box(Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(AdaptiveRadius.pill)).background(c.surface3)) {
-                                        Box(Modifier.fillMaxHeight().fillMaxWidth((job.totalOutputBytes / maxSize).coerceIn(0.03f, 1f)).clip(RoundedCornerShape(AdaptiveRadius.pill)).background(if (isLarger) c.warn else c.ok))
+                                        Box(Modifier.fillMaxHeight().fillMaxWidth(outFrac).clip(RoundedCornerShape(AdaptiveRadius.pill)).background(if (isLarger) c.warn else c.ok))
                                     }
                                 }
                             }
@@ -369,7 +382,7 @@ fun ResultScreen(
                                 if (showTech) {
                                     LedgerRow("Engine", if (job.isHardwareAccelerated) "Hardware accelerated" else job.engineLabel.ifBlank { "On-device" })
                                 }
-                                LedgerRow("Outputs", "${job.outputs.size} file(s)")
+                                LedgerRow("Outputs", if (job.outputs.size == 1) "1 file" else "${job.outputs.size} files")
                                 LedgerRow("Original", "Kept untouched", valueColor = c.ok)
                             }
                         }

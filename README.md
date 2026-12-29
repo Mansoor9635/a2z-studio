@@ -4,20 +4,20 @@ A native, privacy-first Android app for compressing, converting, and editing ima
 
 No uploads, no ads, no tracking, no broad storage permissions — original files are never overwritten or deleted without asking.
 
-## Download APK (v1.0.2)
-- **Android phones (recommended, `arm64-v8a`, 38.5 MB):** [Download `A2Z-Studio-v1.0.2-arm64-v8a.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.2/A2Z-Studio-v1.0.2-arm64-v8a.apk)
-- **Universal (`arm64-v8a` + `x86_64` / emulators, 75.2 MB):** [Download `A2Z-Studio-v1.0.2-universal.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.2/A2Z-Studio-v1.0.2-universal.apk)
+## Download APK (v1.0.3)
+- **Android phones (recommended, `arm64-v8a`, 38.6 MB):** [Download `A2Z-Studio-v1.0.3-arm64-v8a.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.3/A2Z-Studio-v1.0.3-arm64-v8a.apk)
+- **Universal (`arm64-v8a` + `x86_64` / emulators, 75.2 MB):** [Download `A2Z-Studio-v1.0.3-universal.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.3/A2Z-Studio-v1.0.3-universal.apk)
 - **All releases:** [github.com/Mansoor9635/a2z-studio/releases](https://github.com/Mansoor9635/a2z-studio/releases)
 
 > **Install note:** These preview builds are R8-minified and signed with the standard Android debug key for direct sideloading (Android may ask to allow installs from your browser/Files app). For Google Play or production distribution, rebuild and sign with your own private keystore.
 
-### Verified Performance (`vivo I2304`, Android 16, R8 `arm64-v8a`)
-- **Cold start:** **`282 ms`**
-- **Idle memory (`TOTAL PSS`):** **`45.3 MB`** (Java heap `3.6 MB`)
-- **Media engine load:** lazy on demand (`8 ms` when first needed, `0 ms` at launch)
+### Verified Performance
+- **Physical device (`vivo I2304`, Android 16, v1.0.2 R8 `arm64-v8a`):** cold start **`282 ms`**, idle `TOTAL PSS` **`45.3 MB`** (Java heap `3.6 MB`), lazy FFmpeg load **`8 ms` on demand** (`0 ms` at launch).
+- **Emulator (`Medium_Phone_API_37.0`, v1.0.3 R8 `universal`):** cold start **`1,069 ms`**, idle `TOTAL PSS` **`24.2 MB`** (Java heap `3.2 MB`), **1 missed Vsync** across 356 frames of rapid tab/push/pop transitions.
 
 ## Highlights
-- **File-first workflow:** Pick or share a file (`Share` / `Open with`), auto-detect its real type from file headers, and jump straight to applicable actions.
+- **Smart Target Size in KB:** Slide or type an exact kilobyte target (`%` and `KB` quick chips + MB hint above `1,024 KB`), backed by quality binary search + adaptive downscaling for images and exact bitrate budgets for audio/video.
+- **File-first workflow:** Pick or share a file (`Share` / `Open with`), preview real image thumbnails, auto-detect type from file headers, and jump straight to applicable actions.
 - **Adaptive Depth UI:** Solid Light and Dark tonal surfaces, optional Material You accent (Android 12+), single rounded stroke icon family, floating frosted dock, shape-morphing `Start → Progress → Done` action button, light haptics, reduced-motion respect, TalkBack labels, `≥ 48dp` targets, and `200%` font scaling.
 - **Clean by default:** Technical codec and engine details are **hidden by default** so everyday users get plain language. Power users can turn on **Settings → Show technical details** to inspect codecs, hardware acceleration, RAM/thermal status, and engine names.
 - **Low-end & older-device friendly:** Supports **Android 8.0+ (`minSdk 26`)**. Loads native FFmpeg libraries lazily, uses `RGB_565` bitmap decoding for opaque JPEG exports on low-RAM phones, caps FFmpeg threads and heavy parallel jobs dynamically by RAM and thermal state, streams large files with bounded buffers, and provides `ACTION_CREATE_DOCUMENT` ("Save as") fallback on Android 8–9.

@@ -27,6 +27,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -138,6 +140,8 @@ class JobRepository(
                 db.jobDao().upsert(
                     entity.copy(status = JobStatus.RUNNING.name, statusMessage = "Starting...", progress = 0.02f)
                 )
+                val writeMutex = Mutex()
+                var terminalWritten = false
                 try {
                     var lastWriteMs = 0L
                     val outcome = ToolEngineDispatcher.execute(
@@ -154,53 +158,64 @@ class JobRepository(
                                 ((elapsedSec / progress) * (1f - progress)).toInt().coerceAtLeast(0)
                             } else entity.etaSeconds
                             scope.launch {
-                                db.jobDao().getById(id)?.let { current ->
-                                    if (current.status == JobStatus.RUNNING.name) {
-                                        db.jobDao().upsert(
-                                            current.copy(
-                                                progress = progress.coerceIn(0f, 0.99f),
-                                                statusMessage = msg,
-                                                etaSeconds = eta,
-                                                isHardwareAccelerated = current.isHardwareAccelerated || hw
+                                writeMutex.withLock {
+                                    if (terminalWritten) return@withLock
+                                    db.jobDao().getById(id)?.let { current ->
+                                        if (current.status == JobStatus.RUNNING.name) {
+                                            db.jobDao().upsert(
+                                                current.copy(
+                                                    progress = progress.coerceIn(0f, 0.99f),
+                                                    statusMessage = msg,
+                                                    etaSeconds = eta,
+                                                    isHardwareAccelerated = current.isHardwareAccelerated || hw
+                                                )
                                             )
-                                        )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
 
-                    val latest = db.jobDao().getById(id) ?: entity
-                    db.jobDao().upsert(
-                        latest.copy(
-                            finishedAtMs = System.currentTimeMillis(),
-                            status = outcome.status.name,
-                            progress = if (outcome.outputs.isNotEmpty() || outcome.status == JobStatus.COMPLETED) 1f else latest.progress,
-                            etaSeconds = 0,
-                            totalOutputBytes = outcome.totalOutputBytes,
-                            statusMessage = outcome.errorMessage.ifBlank {
-                                if (config.toolId == ToolId.ARCHIVE_EXTRACT) "${outcome.outputs.size} file(s) extracted"
-                                else if (config.toolId == ToolId.CHECKSUM_HASH) "Verification ready"
-                                else "${Formatters.bytes(outcome.totalOutputBytes)} (${Formatters.deltaBadge(entity.totalInputBytes, outcome.totalOutputBytes)})"
-                            },
-                            errorKind = outcome.errorKind.name,
-                            errorNextStep = outcome.errorNextStep,
-                            outputsJson = json.encodeToString(ListSerializer(OutputItem.serializer()), outcome.outputs),
-                            failuresJson = json.encodeToString(ListSerializer(BatchFailureItem.serializer()), outcome.failures),
-                            isHardwareAccelerated = outcome.isHardwareAccelerated
+                    writeMutex.withLock {
+                        terminalWritten = true
+                        val latest = db.jobDao().getById(id) ?: entity
+                        val count = outcome.outputs.size
+                        db.jobDao().upsert(
+                            latest.copy(
+                                finishedAtMs = System.currentTimeMillis(),
+                                status = outcome.status.name,
+                                progress = if (outcome.outputs.isNotEmpty() || outcome.status == JobStatus.COMPLETED) 1f else latest.progress,
+                                etaSeconds = 0,
+                                totalOutputBytes = outcome.totalOutputBytes,
+                                statusMessage = outcome.errorMessage.ifBlank {
+                                    if (config.toolId == ToolId.ARCHIVE_EXTRACT) {
+                                        if (count == 1) "1 file extracted" else "$count files extracted"
+                                    } else if (config.toolId == ToolId.CHECKSUM_HASH) "Verification ready"
+                                    else "${Formatters.bytes(outcome.totalOutputBytes)} (${Formatters.deltaBadge(entity.totalInputBytes, outcome.totalOutputBytes)})"
+                                },
+                                errorKind = outcome.errorKind.name,
+                                errorNextStep = outcome.errorNextStep,
+                                outputsJson = json.encodeToString(ListSerializer(OutputItem.serializer()), outcome.outputs),
+                                failuresJson = json.encodeToString(ListSerializer(BatchFailureItem.serializer()), outcome.failures),
+                                isHardwareAccelerated = outcome.isHardwareAccelerated
+                            )
                         )
-                    )
+                    }
                 } catch (_: CancellationException) {
-                    val latest = db.jobDao().getById(id) ?: entity
-                    db.jobDao().upsert(
-                        latest.copy(
-                            finishedAtMs = System.currentTimeMillis(),
-                            status = JobStatus.CANCELLED.name,
-                            statusMessage = "Cancelled · original untouched",
-                            errorKind = UiErrorKind.CANCELLED.name,
-                            errorNextStep = "Tap Retry to run again."
+                    writeMutex.withLock {
+                        terminalWritten = true
+                        val latest = db.jobDao().getById(id) ?: entity
+                        db.jobDao().upsert(
+                            latest.copy(
+                                finishedAtMs = System.currentTimeMillis(),
+                                status = JobStatus.CANCELLED.name,
+                                statusMessage = "Cancelled · original untouched",
+                                errorKind = UiErrorKind.CANCELLED.name,
+                                errorNextStep = "Tap Retry to run again."
+                            )
                         )
-                    )
+                    }
                 } finally {
                     activeJobs.remove(id)
                     volatilePasswords.remove(id)

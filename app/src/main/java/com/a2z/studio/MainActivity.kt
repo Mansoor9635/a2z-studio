@@ -253,15 +253,19 @@ private fun A2ZRoot(
         }
     }
 
-    // Single-layer opaque GPU slides: underlying screen stays anchored at x=0 (zero alpha
-    // snapshot layers, zero dual-layer jitter, zero dock pop-in race on push/pop).
+    // Single-layer opaque spring GPU slides: fluid & interruptible at 60/90/120/144Hz
+    // with zero alpha snapshot layers or dual-layer jitter.
+    val slideSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
+        dampingRatio = 0.96f,
+        stiffness = 620f
+    )
     val pushSlideIn: () -> EnterTransition = {
         if (reducedMotion) EnterTransition.None
-        else slideInHorizontally(AdaptiveMotion.navSlideSpec(false, AdaptiveMotion.NAV_PUSH_MS)) { it }
+        else slideInHorizontally(slideSpec) { it }
     }
     val popSlideOut: () -> ExitTransition = {
         if (reducedMotion) ExitTransition.None
-        else slideOutHorizontally(AdaptiveMotion.navSlideSpec(false, AdaptiveMotion.NAV_POP_MS)) { it }
+        else slideOutHorizontally(slideSpec) { it }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(canvasColor)) {

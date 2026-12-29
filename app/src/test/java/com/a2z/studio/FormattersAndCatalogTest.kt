@@ -21,6 +21,8 @@ class FormattersAndCatalogTest {
         assertEquals("+20%", Formatters.deltaBadge(1000L, 1200L))
         assertEquals("01:42", Formatters.duration(102_000L))
         assertEquals("tar.gz", Formatters.extensionOf("backup.tar.gz"))
+        assertEquals("500 KB", Formatters.kbWithHint(500L))
+        assertEquals("1,536 KB (1.5 MB)", Formatters.kbWithHint(1536L))
     }
 
     @Test

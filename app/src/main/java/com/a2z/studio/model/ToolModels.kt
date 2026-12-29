@@ -24,7 +24,7 @@ enum class SmartPreset(val label: String, val subtitle: String) {
     SMALLEST("Smallest", "Max space saved"),
     BALANCED("Balanced", "Recommended mix"),
     BEST_QUALITY("Best Quality", "Minimal loss"),
-    TARGET_SIZE("Target Size", "Hit exact MB limit")
+    TARGET_SIZE("Target Size", "Set exact KB limit")
 }
 
 @Serializable
@@ -156,7 +156,7 @@ data class AdvancedOptions(
     val textAction: String = "Format",       // Format, Minify, Clean UTF-8, To PDF
     val hashAlgorithm: String = "SHA-256",   // SHA-256, SHA-1, MD5
     val renamePrefix: String = "",
-    val targetSizeMb: Double = 25.0
+    val targetSizeKb: Long = 500L
 )
 
 @Immutable

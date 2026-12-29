@@ -86,24 +86,36 @@ object ImageProcessor {
         val staged = SafeFileStore.newTempFile(context, "img", format.ext)
         val compressFmt = toCompressFormat(format)
 
+        var outWidth = transformed.width
+        var outHeight = transformed.height
         val quality = if (format == OutputFormat.PNG) {
+            FileOutputStream(staged).use { out ->
+                if (!transformed.compress(compressFmt, 100, out)) {
+                    throw IllegalStateException("Image encoder failed for ${format.label}.")
+                }
+                out.flush()
+            }
             100
         } else if (config.preset == SmartPreset.TARGET_SIZE) {
-            val targetBytes = (config.advanced.targetSizeMb * 1_048_576.0).toLong().coerceAtLeast(16_384L)
-            solveQualityForTarget(transformed, compressFmt, targetBytes)
+            val targetBytes = (config.advanced.targetSizeKb.coerceAtLeast(5L) * 1024L)
+            val result = encodeToTargetBytes(transformed, compressFmt, targetBytes, staged)
+            outWidth = result.first
+            outHeight = result.second
+            result.third
         } else {
-            config.advanced.customQuality ?: when (config.preset) {
+            val q = (config.advanced.customQuality ?: when (config.preset) {
                 SmartPreset.SMALLEST -> 52
                 SmartPreset.BALANCED -> 76
                 SmartPreset.BEST_QUALITY -> 90
                 SmartPreset.TARGET_SIZE -> 75
+            }).coerceIn(10, 100)
+            FileOutputStream(staged).use { out ->
+                if (!transformed.compress(compressFmt, q, out)) {
+                    throw IllegalStateException("Image encoder failed for ${format.label}.")
+                }
+                out.flush()
             }
-        }
-
-        FileOutputStream(staged).use { out ->
-            val ok = transformed.compress(compressFmt, quality.coerceIn(10, 100), out)
-            if (!ok) throw IllegalStateException("Image encoder failed for ${format.label}.")
-            out.flush()
+            q
         }
 
         if (!config.advanced.stripMetadata && format == OutputFormat.JPG) {
@@ -114,8 +126,8 @@ object ImageProcessor {
             writePreviewThumb(context, afterBmp, "prev_after").also { afterBmp.recycle() }
         }.orEmpty()
 
-        val w = transformed.width
-        val h = transformed.height
+        val w = outWidth
+        val h = outHeight
         transformed.recycle()
 
         val prefix = config.advanced.renamePrefix.trim()
@@ -307,23 +319,69 @@ object ImageProcessor {
         return current
     }
 
-    private fun solveQualityForTarget(bmp: Bitmap, fmt: Bitmap.CompressFormat, targetBytes: Long): Int {
-        var lo = 15
-        var hi = 94
-        var best = 60
+    /**
+     * Accurately hits a target byte budget in KB by binary-searching quality (8..95),
+     * then iteratively downscaling resolution (0.78x per step) only if Q8 still exceeds target.
+     */
+    private fun encodeToTargetBytes(
+        src: Bitmap,
+        fmt: Bitmap.CompressFormat,
+        targetBytes: Long,
+        dest: File
+    ): Triple<Int, Int, Int> {
+        var current = src
         val baos = ByteArrayOutputStream()
-        while (lo <= hi) {
-            val mid = (lo + hi) / 2
-            baos.reset()
-            bmp.compress(fmt, mid, baos)
-            if (baos.size() <= targetBytes) {
-                best = mid
-                lo = mid + 6
-            } else {
-                hi = mid - 6
+        var bestBytes: ByteArray? = null
+        var bestQuality = 60
+        var bestW = src.width
+        var bestH = src.height
+
+        try {
+            repeat(5) { pass ->
+                var lo = 8
+                var hi = 95
+                var passBestBytes: ByteArray? = null
+                var passBestQ = 8
+                while (lo <= hi) {
+                    val mid = (lo + hi) / 2
+                    baos.reset()
+                    current.compress(fmt, mid, baos)
+                    if (baos.size() <= targetBytes) {
+                        passBestBytes = baos.toByteArray()
+                        passBestQ = mid
+                        lo = mid + 5
+                    } else {
+                        hi = mid - 5
+                    }
+                }
+                if (passBestBytes != null) {
+                    dest.writeBytes(passBestBytes)
+                    return Triple(current.width, current.height, passBestQ)
+                }
+                // Save smallest attempt so far in case target is below physical minimum
+                baos.reset()
+                current.compress(fmt, 8, baos)
+                val curBytes = bestBytes
+                if (curBytes == null || baos.size() < curBytes.size) {
+                    bestBytes = baos.toByteArray()
+                    bestQuality = 8
+                    bestW = current.width
+                    bestH = current.height
+                }
+                val largest = max(current.width, current.height)
+                if (largest <= 240 || pass == 4) return@repeat
+                val scale = 0.78f
+                val nw = (current.width * scale).roundToInt().coerceAtLeast(160)
+                val nh = (current.height * scale).roundToInt().coerceAtLeast(160)
+                val next = Bitmap.createScaledBitmap(current, nw, nh, true)
+                if (current !== src) current.recycle()
+                current = next
             }
+            dest.writeBytes(bestBytes ?: ByteArray(0))
+            return Triple(bestW, bestH, bestQuality)
+        } finally {
+            if (current !== src) current.recycle()
         }
-        return best
     }
 
     private fun toCompressFormat(fmt: OutputFormat): Bitmap.CompressFormat = when (fmt) {

@@ -56,6 +56,14 @@ object Formatters {
         }
     }
 
+    fun kbWithHint(kb: Long): String {
+        val safe = kb.coerceAtLeast(1L)
+        val formatted = String.format(Locale.US, "%,d KB", safe)
+        return if (safe >= 1024L) {
+            "$formatted (${String.format(Locale.US, "%.1f MB", safe / 1024.0)})"
+        } else formatted
+    }
+
     fun baseNameWithoutExt(name: String): String {
         val dot = name.lastIndexOf('.')
         return if (dot > 0) name.substring(0, dot) else name

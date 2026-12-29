@@ -261,12 +261,18 @@ fun SettingsScreen(
                     Column(modifier = Modifier.padding(AdaptiveSpace.lg), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(AdaptiveIcons.Shield, null, tint = c.ok, modifier = Modifier.size(18.dp))
-                            Text("100% on-device processing", style = AdaptiveType.bodyStrong, color = c.ink)
+                            Text("100% on-device processing", style = AdaptiveType.title, color = c.ink)
                         }
                         Text(
                             "Your files never leave your phone. No accounts, no ads, no tracking, and originals are never overwritten without asking.",
-                            style = AdaptiveType.label,
+                            style = AdaptiveType.body,
                             color = c.ink2
+                        )
+                        HorizontalDivider(color = c.hairline, modifier = Modifier.padding(vertical = 4.dp))
+                        Text(
+                            "A2Z Studio · v${com.a2z.studio.BuildConfig.VERSION_NAME}",
+                            style = AdaptiveType.label,
+                            color = c.ink3
                         )
                         if (prefs.showTechnicalDetails) {
                             HorizontalDivider(color = c.hairline, modifier = Modifier.padding(vertical = 4.dp))
@@ -295,7 +301,17 @@ private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheck
             Text(title, style = AdaptiveType.bodyStrong, color = c.ink)
             Text(subtitle, style = AdaptiveType.label, color = c.ink3)
         }
-        Switch(checked = checked, onCheckedChange = onChecked)
+        Switch(
+            checked = checked,
+            onCheckedChange = onChecked,
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = c.accentInk,
+                checkedTrackColor = c.accent,
+                uncheckedThumbColor = c.surface,
+                uncheckedTrackColor = c.surface3,
+                uncheckedBorderColor = c.hairline
+            )
+        )
     }
 }
 

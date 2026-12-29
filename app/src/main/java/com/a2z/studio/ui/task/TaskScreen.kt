@@ -1,8 +1,11 @@
 package com.a2z.studio.ui.task
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +36,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,7 +50,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -130,7 +140,43 @@ fun TaskScreen(
     var advancedExpanded by remember { mutableStateOf(false) }
     val passwordState = rememberTextFieldState()
     var showPassword by remember { mutableStateOf(false) }
-    var targetSizeInput by remember { mutableStateOf("25") }
+
+    // Target Size strictly in KB: initialize once per file list / saved preset, never overwrite user edits.
+    val inputTotalKb = remember(files) {
+        (files.sumOf { it.sizeBytes } / 1024L).coerceAtLeast(10L)
+    }
+    var userEditedTarget by remember(inputTotalKb) { mutableStateOf(false) }
+    var targetSizeInput by remember(inputTotalKb, initialAdvanced?.targetSizeKb) {
+        val defaultKb = if (initialAdvanced != null && initialPreset == SmartPreset.TARGET_SIZE) {
+            initialAdvanced.targetSizeKb.coerceIn(5L, 500_000L)
+        } else {
+            (inputTotalKb / 2L).coerceIn(10L, 50_000L)
+        }
+        mutableStateOf(defaultKb.toString())
+    }
+    LaunchedEffect(inputTotalKb) {
+        if (!userEditedTarget && (initialPreset != SmartPreset.TARGET_SIZE || initialAdvanced == null)) {
+            val defaultKb = (inputTotalKb / 2L).coerceIn(10L, 50_000L)
+            advanced = advanced.copy(targetSizeKb = defaultKb)
+        }
+    }
+    val realThumb by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, lead?.uriString, lead?.category) {
+        value = if (lead != null && lead.category == com.a2z.studio.model.FileCategory.IMAGE) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val uri = android.net.Uri.parse(lead.uriString)
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                    var sample = 1
+                    val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
+                    while (maxSide / sample > 240) sample *= 2
+                    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                    context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+                }.getOrNull()
+            }
+        } else null
+    }
+
     var applyToAllBatch by remember { mutableStateOf(true) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
@@ -217,7 +263,19 @@ fun TaskScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    CategoryIconBadge(first.category, toolIcon(selectedTool), size = 50.dp, iconSize = 24.dp, cornerRadius = 15.dp)
+                                    if (realThumb != null) {
+                                        Image(
+                                            bitmap = realThumb!!.asImageBitmap(),
+                                            contentDescription = first.displayName,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(52.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .border(1.dp, c.hairline, RoundedCornerShape(14.dp))
+                                        )
+                                    } else {
+                                        CategoryIconBadge(first.category, toolIcon(selectedTool), size = 52.dp, iconSize = 24.dp, cornerRadius = 14.dp)
+                                    }
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
                                             text = if (files.size == 1) first.displayName else "${files.size} files selected",
@@ -441,9 +499,12 @@ fun TaskScreen(
                         }
                     }
 
-                    // Smart Presets 2x2 Grid
+                    // Smart Presets 2x2 Grid + KB Target Size Slider Studio
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            modifier = Modifier.animateContentSize(AdaptiveMotion.adaptiveSpring(reduced)),
+                            verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.sm)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -460,7 +521,7 @@ fun TaskScreen(
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.md), modifier = Modifier.fillMaxWidth()) {
                                 PresetTile(SmartPreset.SMALLEST, selectedPreset == SmartPreset.SMALLEST, Modifier.weight(1f)) {
                                     selectedPreset = SmartPreset.SMALLEST
                                 }
@@ -468,7 +529,7 @@ fun TaskScreen(
                                     selectedPreset = SmartPreset.BALANCED
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(AdaptiveSpace.md), modifier = Modifier.fillMaxWidth()) {
                                 PresetTile(SmartPreset.BEST_QUALITY, selectedPreset == SmartPreset.BEST_QUALITY, Modifier.weight(1f)) {
                                     selectedPreset = SmartPreset.BEST_QUALITY
                                 }
@@ -476,20 +537,145 @@ fun TaskScreen(
                                     selectedPreset = SmartPreset.TARGET_SIZE
                                 }
                             }
-                            if (selectedPreset == SmartPreset.TARGET_SIZE) {
-                                OutlinedTextField(
-                                    value = targetSizeInput,
-                                    onValueChange = { txt ->
-                                        targetSizeInput = txt
-                                        txt.toDoubleOrNull()?.takeIf { it > 0.1 }?.let { mb ->
-                                            advanced = advanced.copy(targetSizeMb = mb)
+                            AnimatedVisibility(
+                                visible = selectedPreset == SmartPreset.TARGET_SIZE,
+                                enter = expandVertically(AdaptiveMotion.adaptiveSpring(reduced)),
+                                exit = shrinkVertically(AdaptiveMotion.adaptiveSpring(reduced))
+                            ) {
+                                val haptics = LocalHapticFeedback.current
+                                val hapticsOn = AdaptiveTheme.hapticsEnabled
+                                val minKb = if (inputTotalKb <= 2000L) 5f else maxOf(10L, (inputTotalKb * 0.02).toLong()).toFloat()
+                                val maxKb = maxOf(minKb + 50f, inputTotalKb.toFloat())
+                                val sliderVal = advanced.targetSizeKb.toFloat().coerceIn(minKb, maxKb)
+
+                                AdaptiveTile(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    cornerRadius = AdaptiveRadius.tile
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(AdaptiveSpace.lg),
+                                        verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.md)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Target size", style = AdaptiveType.title, color = c.ink)
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                                                    .background(c.accentSoft)
+                                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(
+                                                    Formatters.kbWithHint(advanced.targetSizeKb),
+                                                    style = AdaptiveType.labelStrong.copy(fontFeatureSettings = "tnum"),
+                                                    color = c.accent
+                                                )
+                                            }
                                         }
-                                    },
-                                    label = { Text("Target output size (MB)") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+
+                                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                                            Slider(
+                                                value = sliderVal,
+                                                onValueChange = { raw ->
+                                                    val step = when {
+                                                        raw <= 200f -> 1L
+                                                        raw <= 1000f -> 5L
+                                                        else -> 10L
+                                                    }
+                                                    val kb = ((raw / step).toLong() * step).coerceIn(minKb.toLong(), maxKb.toLong())
+                                                    if (hapticsOn && kotlin.math.abs(kb - advanced.targetSizeKb) >= maxOf(5L, (maxKb / 20f).toLong())) {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    }
+                                                    userEditedTarget = true
+                                                    advanced = advanced.copy(targetSizeKb = kb)
+                                                    targetSizeInput = kb.toString()
+                                                },
+                                                valueRange = minKb..maxKb,
+                                                colors = SliderDefaults.colors(
+                                                    thumbColor = c.accent,
+                                                    activeTrackColor = c.accent,
+                                                    inactiveTrackColor = c.surface3
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .semantics { contentDescription = "Target size slider in kilobytes" }
+                                            )
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(String.format(java.util.Locale.US, "%,d KB", minKb.toLong()), style = AdaptiveType.tabular, color = c.ink3)
+                                                Text("${String.format(java.util.Locale.US, "%,d KB", maxKb.toLong())} (original)", style = AdaptiveType.tabular, color = c.ink3)
+                                            }
+                                        }
+
+                                        // Quick % and KB preset chips
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            val pctChips = listOf(25, 50, 75).map { pct ->
+                                                val kb = ((inputTotalKb * pct) / 100L).coerceAtLeast(5L)
+                                                "$pct%" to kb
+                                            }
+                                            val kbChips = listOf(50L, 100L, 250L, 500L, 1024L, 2048L)
+                                                .filter { it < inputTotalKb }
+                                                .map { "$it KB" to it }
+                                            (pctChips + kbChips).distinctBy { it.second }.forEach { (lbl, kb) ->
+                                                OptionChip(lbl, advanced.targetSizeKb == kb) {
+                                                    userEditedTarget = true
+                                                    advanced = advanced.copy(targetSizeKb = kb)
+                                                    targetSizeInput = kb.toString()
+                                                }
+                                            }
+                                        }
+
+                                        // Synchronized custom KB input + optional resolution override
+                                        OutlinedTextField(
+                                            value = targetSizeInput,
+                                            onValueChange = { txt ->
+                                                val digits = txt.filter { it.isDigit() }.take(7)
+                                                userEditedTarget = true
+                                                targetSizeInput = digits
+                                                digits.toLongOrNull()?.takeIf { it >= 5L }?.let { kb ->
+                                                    advanced = advanced.copy(targetSizeKb = kb)
+                                                }
+                                            },
+                                            label = { Text("Custom size (KB)") },
+                                            suffix = { Text("KB", style = AdaptiveType.labelStrong, color = c.ink3) },
+                                            supportingText = if (advanced.targetSizeKb >= 1024L) {
+                                                { Text(Formatters.kbWithHint(advanced.targetSizeKb), style = AdaptiveType.tabular, color = c.ink3) }
+                                            } else null,
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+
+                                        if (selectedTool.category in setOf(com.a2z.studio.model.FileCategory.IMAGE, com.a2z.studio.model.FileCategory.VIDEO)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("Max size:", style = AdaptiveType.label, color = c.ink3)
+                                                val sizeOptions = if (selectedTool.category == com.a2z.studio.model.FileCategory.IMAGE) {
+                                                    listOf(null to "Auto", 720 to "720 px", 1080 to "1080 px", 2160 to "Original")
+                                                } else {
+                                                    listOf(null to "Auto", 720 to "720p", 1080 to "1080p", 2160 to "Original")
+                                                }
+                                                sizeOptions.forEach { (px, lbl) ->
+                                                    OptionChip(lbl, advanced.maxWidthOrEdge == px) {
+                                                        advanced = advanced.copy(maxWidthOrEdge = px)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -545,11 +731,16 @@ fun TaskScreen(
                                     Icon(AdaptiveIcons.Sliders, null, tint = c.ink2, modifier = Modifier.size(17.dp))
                                     Text("Advanced controls", style = AdaptiveType.bodyStrong, color = c.ink2)
                                 }
+                                val chevronAngle by animateFloatAsState(
+                                    targetValue = if (advancedExpanded) 180f else 0f,
+                                    animationSpec = AdaptiveMotion.adaptiveSpring(reduced),
+                                    label = "advChevron"
+                                )
                                 Icon(
                                     AdaptiveIcons.ChevronDown,
                                     if (advancedExpanded) "Collapse advanced controls" else "Expand advanced controls",
                                     tint = c.ink3,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = chevronAngle }
                                 )
                             }
                             AnimatedVisibility(
@@ -628,20 +819,23 @@ fun TaskScreen(
 private fun PresetTile(preset: SmartPreset, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = AdaptiveTheme.colors
     AdaptiveTile(
-        modifier = modifier.sizeIn(minHeight = 68.dp),
-        cornerRadius = 18.dp,
+        modifier = modifier.height(76.dp),
+        cornerRadius = AdaptiveRadius.tile,
         backgroundColor = if (selected) c.accentSoft else c.surface,
         borderColor = if (selected) c.accent else c.hairline,
         onClick = onClick,
         contentDesc = "${preset.label}, ${preset.subtitle}"
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(preset.label, style = AdaptiveType.bodyStrong, color = c.ink, maxLines = 1, modifier = Modifier.weight(1f))
+                Text(preset.label, style = AdaptiveType.title, color = c.ink, maxLines = 1, modifier = Modifier.weight(1f))
                 if (selected) {
                     Box(
                         modifier = Modifier
@@ -650,7 +844,7 @@ private fun PresetTile(preset: SmartPreset, selected: Boolean, modifier: Modifie
                             .background(c.accent),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(AdaptiveIcons.Check, null, tint = c.accentInk, modifier = Modifier.size(12.dp))
+                        Icon(AdaptiveIcons.Check, null, tint = c.accentInk, modifier = Modifier.size(11.dp))
                     }
                 }
             }

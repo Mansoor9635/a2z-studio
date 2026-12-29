@@ -1,5 +1,6 @@
 package com.a2z.studio.ui.queue
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,15 +92,20 @@ fun QueueScreen(
                     )
                 }
                 if (completed.isNotEmpty() || attention.isNotEmpty()) {
-                    Text(
-                        "Clear",
-                        style = AdaptiveType.labelStrong,
-                        color = c.accent,
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onClearCompleted)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onClearCompleted),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "Clear",
+                            style = AdaptiveType.labelStrong,
+                            color = c.accent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }
@@ -106,7 +113,7 @@ fun QueueScreen(
         if (deviceStatus.isThermallyThrottled || deviceStatus.isLowRamDevice) {
             item {
                 StateCallout(
-                    tone = CalloutTone.WARN,
+                    tone = if (deviceStatus.isThermallyThrottled) CalloutTone.WARN else CalloutTone.NEUTRAL,
                     icon = AdaptiveIcons.Thermometer,
                     title = if (deviceStatus.isThermallyThrottled) "Keeping your phone cool" else "Smooth background mode",
                     message = if (showTech) {
@@ -149,6 +156,11 @@ fun QueueScreen(
                                 color = c.accent
                             )
                         }
+                        val smoothProgress by animateFloatAsState(
+                            targetValue = job.progress.coerceIn(0.04f, 1f),
+                            animationSpec = com.a2z.studio.designsystem.AdaptiveMotion.adaptiveTween(AdaptiveTheme.reducedMotion, 220),
+                            label = "queueProgress"
+                        )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -159,7 +171,7 @@ fun QueueScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
-                                    .fillMaxWidth(job.progress.coerceIn(0.04f, 1f))
+                                    .fillMaxWidth(smoothProgress)
                                     .clip(RoundedCornerShape(AdaptiveRadius.pill))
                                     .background(c.accent)
                             )

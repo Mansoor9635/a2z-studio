@@ -11,7 +11,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +48,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -108,6 +111,23 @@ fun toolIcon(id: ToolId): ImageVector = when (id) {
 }
 
 @Composable
+fun Modifier.pressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.972f
+): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = AdaptiveMotion.adaptiveSpring(AdaptiveTheme.reducedMotion),
+        label = "pressScale"
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+@Composable
 fun AdaptiveTile(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = AdaptiveRadius.tile,
@@ -118,11 +138,13 @@ fun AdaptiveTile(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
+    val interactionSource = remember { MutableInteractionSource() }
     val clickMod = if (onClick != null) {
         val haptics = LocalHapticFeedback.current
         val hapticsOn = AdaptiveTheme.hapticsEnabled
         Modifier
-            .clickable {
+            .pressScale(interactionSource)
+            .clickable(interactionSource = interactionSource, indication = androidx.compose.material3.ripple(bounded = true)) {
                 if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
@@ -130,7 +152,6 @@ fun AdaptiveTile(
     val semMod = if (contentDesc != null) Modifier.semantics { contentDescription = contentDesc } else Modifier
     Surface(
         modifier = modifier
-            .clip(shape)
             .then(semMod)
             .then(clickMod),
         shape = shape,
@@ -228,14 +249,21 @@ fun FrostedGlassDock(
                     animationSpec = AdaptiveMotion.adaptiveTween(AdaptiveTheme.reducedMotion, AdaptiveMotion.FAST_MS),
                     label = "dockBg"
                 )
+                val iconScale by animateFloatAsState(
+                    targetValue = if (selected) 1.08f else 1f,
+                    animationSpec = AdaptiveMotion.adaptiveSpring(AdaptiveTheme.reducedMotion),
+                    label = "dockIconScale"
+                )
+                val interaction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .sizeIn(minHeight = AdaptiveSpace.minTouch)
+                        .pressScale(interaction, 0.94f)
                         .clip(RoundedCornerShape(AdaptiveRadius.pill))
                         .background(pillBg)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = interaction,
                             indication = null
                         ) {
                             if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -255,7 +283,10 @@ fun FrostedGlassDock(
                                 imageVector = tab.icon,
                                 contentDescription = null,
                                 tint = tint,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(19.dp).graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
                             )
                             if (tab == DockTab.QUEUE && activeQueueCount > 0) {
                                 Box(
@@ -379,10 +410,12 @@ fun MorphingActionButton(
     )
 
     val shape = RoundedCornerShape(corner)
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(54.dp)
+            .pressScale(interaction, 0.975f)
             .clip(shape)
             .background(bg)
             .border(
@@ -390,7 +423,11 @@ fun MorphingActionButton(
                 color = if (state == MorphCtaState.RUNNING) c.hairline else Color.Transparent,
                 shape = shape
             )
-            .clickable(enabled = enabled) {
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = androidx.compose.material3.ripple(bounded = true)
+            ) {
                 if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
             }
@@ -602,21 +639,36 @@ fun BeforeAfterSlider(
     }
     if (beforeBmp == null && afterBmp == null) return
 
+    val haptics = LocalHapticFeedback.current
+    val hapticsOn = AdaptiveTheme.hapticsEnabled
     var fraction by remember { mutableFloatStateOf(0.5f) }
+    var lastHalfSide by remember { mutableFloatStateOf(0f) }
     var widthPx by remember { mutableFloatStateOf(1f) }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(196.dp)
+            .height(200.dp)
             .clip(RoundedCornerShape(AdaptiveRadius.tile))
             .background(c.surface2)
             .border(1.dp, c.hairline, RoundedCornerShape(AdaptiveRadius.tile))
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
             .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    fraction = (offset.x / widthPx).coerceIn(0.08f, 0.92f)
+                    if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            }
+            .pointerInput(Unit) {
                 detectHorizontalDragGestures { change, _ ->
                     change.consume()
-                    fraction = (change.position.x / widthPx).coerceIn(0.08f, 0.92f)
+                    val next = (change.position.x / widthPx).coerceIn(0.08f, 0.92f)
+                    val side = if (next < 0.5f) -1f else 1f
+                    if (lastHalfSide != 0f && side != lastHalfSide && hapticsOn) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    lastHalfSide = side
+                    fraction = next
                 }
             }
             .semantics {
