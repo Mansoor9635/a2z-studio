@@ -215,7 +215,9 @@ fun TaskScreen(
     val isLosslessFmt = selectedFormat in setOf(
         OutputFormat.PNG, OutputFormat.WEBP_LOSSLESS, OutputFormat.BMP,
         OutputFormat.TIFF, OutputFormat.ICO, OutputFormat.TGA, OutputFormat.PPM,
-        OutputFormat.FLAC, OutputFormat.WAV, OutputFormat.GIF
+        OutputFormat.PGM, OutputFormat.PBM, OutputFormat.QOI, OutputFormat.SGI, OutputFormat.PCX,
+        OutputFormat.FLAC, OutputFormat.ALAC, OutputFormat.WAV, OutputFormat.AIFF,
+        OutputFormat.WV, OutputFormat.TTA, OutputFormat.AU, OutputFormat.W64, OutputFormat.GIF
     )
     // Show ONLY presets/controls that genuinely apply to this specific operation!
     val showPresets = when (selectedTool) {
@@ -569,30 +571,60 @@ fun TaskScreen(
                         }
                     }
 
-                    // 5. Output Format Picker (clean FlowRow grid so EVERY photo conversion format is visible!)
+                    // 5. Output Format Picker (clean FlowRow grid + quick filter when > 6 formats!)
                     if (formats.size > 1) {
                         item {
+                            val fmtQueryState = rememberTextFieldState()
+                            val fmtQuery = fmtQueryState.text.toString().trim().lowercase(Locale.US)
+                            val visibleFormats = remember(formats, fmtQuery) {
+                                if (fmtQuery.isEmpty()) formats
+                                else formats.filter {
+                                    it.simpleLabel.lowercase(Locale.US).contains(fmtQuery) ||
+                                        it.label.lowercase(Locale.US).contains(fmtQuery) ||
+                                        it.ext.lowercase(Locale.US).contains(fmtQuery)
+                                }
+                            }
                             Column(verticalArrangement = Arrangement.spacedBy(AdaptiveSpace.headerToBody)) {
                                 Text(
-                                    if (selectedTool == ToolId.IMAGE_CONVERT) "PHOTO FORMAT (${formats.size})" else "OUTPUT FORMAT",
+                                    when (selectedTool) {
+                                        ToolId.IMAGE_CONVERT -> "PHOTO FORMAT (${formats.size})"
+                                        ToolId.VIDEO_CONVERT -> "VIDEO FORMAT (${formats.size})"
+                                        ToolId.AUDIO_CONVERT, ToolId.VIDEO_EXTRACT_AUDIO -> "AUDIO FORMAT (${formats.size})"
+                                        ToolId.ARCHIVE_CREATE -> "ARCHIVE FORMAT (${formats.size})"
+                                        ToolId.TEXT_UTILITY -> "OUTPUT FORMAT (${formats.size})"
+                                        else -> "OUTPUT FORMAT"
+                                    },
                                     style = AdaptiveType.section,
                                     color = c.ink3
                                 )
+                                if (formats.size > 8) {
+                                    val filterHint = when (selectedTool) {
+                                        ToolId.IMAGE_CONVERT -> "Filter ${formats.size} photo formats (e.g. avif, qoi, tiff)\u2026"
+                                        ToolId.VIDEO_CONVERT -> "Filter ${formats.size} video formats (e.g. mov, mkv, webm)\u2026"
+                                        ToolId.AUDIO_CONVERT, ToolId.VIDEO_EXTRACT_AUDIO -> "Filter ${formats.size} audio formats (e.g. alac, opus, flac)\u2026"
+                                        ToolId.ARCHIVE_CREATE -> "Filter ${formats.size} archive formats (e.g. 7z, tar.bz2, zip)\u2026"
+                                        else -> "Filter ${formats.size} formats\u2026"
+                                    }
+                                    com.a2z.studio.ui.components.ExpandingSearchBar(
+                                        state = fmtQueryState,
+                                        placeholder = filterHint
+                                    )
+                                }
                                 FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    formats.forEach { fmt ->
+                                    visibleFormats.forEach { fmt ->
                                         val on = fmt == selectedFormat
                                         Box(
                                             modifier = Modifier
-                                                .sizeIn(minHeight = 42.dp)
+                                                .sizeIn(minHeight = 40.dp)
                                                 .clip(RoundedCornerShape(AdaptiveRadius.chip))
                                                 .background(if (on) c.accentSoft else c.surface)
                                                 .border(if (on) 1.5.dp else 1.dp, if (on) c.accent else c.hairline, RoundedCornerShape(AdaptiveRadius.chip))
                                                 .clickable { selectedFormat = fmt }
-                                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                                                .padding(horizontal = 13.dp, vertical = 8.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(

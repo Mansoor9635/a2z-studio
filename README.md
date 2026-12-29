@@ -4,9 +4,9 @@ A native, privacy-first Android app for compressing, converting, and editing ima
 
 No uploads, no ads, no tracking, no broad storage permissions — original files are never overwritten or deleted without asking.
 
-## Download APK (v1.0.5)
-- **Android phones (recommended, `arm64-v8a`, 38.6 MB):** [Download `A2Z-Studio-v1.0.5-arm64-v8a.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.5/A2Z-Studio-v1.0.5-arm64-v8a.apk)
-- **Universal (`arm64-v8a` + `x86_64` / emulators, 75.2 MB):** [Download `A2Z-Studio-v1.0.5-universal.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.5/A2Z-Studio-v1.0.5-universal.apk)
+## Download APK (v1.0.6)
+- **Android phones (recommended, `arm64-v8a`, 38.7 MB):** [Download `A2Z-Studio-v1.0.6-arm64-v8a.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.6/A2Z-Studio-v1.0.6-arm64-v8a.apk)
+- **Universal (`arm64-v8a` + `x86_64` / emulators, 75.3 MB):** [Download `A2Z-Studio-v1.0.6-universal.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.6/A2Z-Studio-v1.0.6-universal.apk)
 - **All releases:** [github.com/Mansoor9635/a2z-studio/releases](https://github.com/Mansoor9635/a2z-studio/releases)
 
 > **Install note:** These preview builds are R8-minified and signed with the standard Android debug key for direct sideloading (Android may ask to allow installs from your browser/Files app). For Google Play or production distribution, rebuild and sign with your own private keystore.
@@ -23,12 +23,12 @@ No uploads, no ads, no tracking, no broad storage permissions — original files
 - **Clean by default:** Technical codec and engine details are **hidden by default** so everyday users get plain language. Power users can turn on **Settings → Show technical details** to inspect codecs, hardware acceleration, RAM/thermal status, and engine names.
 - **Low-end & older-device friendly:** Supports **Android 8.0+ (`minSdk 26`)**. Loads native FFmpeg libraries lazily, uses `RGB_565` bitmap decoding for opaque JPEG exports on low-RAM phones, caps FFmpeg threads and heavy parallel jobs dynamically by RAM and thermal state, streams large files with bounded buffers, and provides `ACTION_CREATE_DOCUMENT` ("Save as") fallback on Android 8–9.
 
-## 24 On-Device Tools
-- **Images:** Compress, Convert (**11 formats:** `WebP`, `WebP Lossless`, `JPG`, `PNG`, `AVIF`, `BMP`, `TIFF`, `GIF`, `ICO`, `TGA`, `PPM` + broad input support with FFmpeg fallback decode), Resize / Crop, Rotate & Strip Info, Images to PDF
-- **Video:** Compress (`MP4`), Convert (`MP4`, `MKV`, `WebM`), Trim / Mute, Extract Audio, Video to GIF, Grab Frame
-- **Audio:** Compress, Convert (`M4A`, `MP3`, `FLAC`, `OGG`, `Opus`, `WAV`), Trim
-- **Documents:** PDF Compress, Merge, Split / Extract, Rotate, PDF to Images, Lock / Unlock (`AES-128`), Text / JSON Utility & Text to PDF
-- **Archives & Utilities:** Create Archive (`ZIP`, `TAR.GZ`, `TAR.XZ`), Extract Archive (`ZIP`, `TAR`, `GZ`, `BZ2`, `XZ`, `7z` with path-traversal and zip-bomb guards), Verify / Inspect (`SHA-256`, `SHA-1`, `MD5`)
+## 24 On-Device Tools · 70 Verified Output Formats
+- **Images (18 formats):** `WebP`, `WebP Lossless`, `JPG`, `PNG`, `AVIF` (`libaom-av1`), `BMP`, `TIFF` (LZW), `GIF`, `ICO`, `TGA`, `PPM`, `PGM`, `PBM`, `PCX`, `QOI`, `JP2`, `SGI`, `HDR` + FFmpeg fallback decode for `HEIC`/`RAW`/`DNG`/exotic inputs; plus Compress, Resize / Crop, Rotate & Strip Info, Images to PDF.
+- **Video (14 formats):** `MP4 (H.264)`, `MP4 (HEVC)`, `M4V`, `MOV`, `MKV`, `WebM` (`VP9`), `AVI`, `FLV`, `3GP`, `WMV`, `MPG`, `TS`, `OGV` (`Theora`), `GIF` (animated); plus Compress, Trim / Mute, Extract Audio, Grab Frame.
+- **Audio (20 formats):** `MP3`, `M4A`, `AAC`, `FLAC`, `ALAC`, `OGG`, `Opus`, `WAV`, `AIFF`, `AC3`, `E-AC3`, `WMA`, `MP2`, `WV`, `TTA`, `AU`, `CAF`, `AMR`, `Speex`, `W64`; plus Compress & Trim.
+- **Documents & Text (9 formats):** PDF Compress, Merge, Split / Extract, Rotate, PDF to Images, Lock / Unlock (`AES-128`), Text / Data conversions (`JSON`, `TXT`, `CSV`, `TSV`, `XML`, `HTML`, `Markdown`, `Base64`, `PDF`).
+- **Archives & Utilities (9 writable formats):** Create `ZIP`, `7z`, `TAR`, `TAR.GZ`, `TAR.BZ2`, `TAR.XZ`, `JAR`, `CPIO`, `AR`; Extract `ZIP`, `TAR`, `GZ`, `BZ2`, `XZ`, `7z` (path-traversal & zip-bomb guards); Verify / Inspect (`SHA-256`, `SHA-1`, `MD5`).
 
 ## Architecture
 - **UI:** Kotlin + Jetpack Compose + Navigation Compose

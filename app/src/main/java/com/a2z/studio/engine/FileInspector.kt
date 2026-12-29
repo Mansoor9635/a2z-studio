@@ -104,8 +104,8 @@ object FileInspector {
                 width = opts.outWidth.coerceAtLeast(0)
                 height = opts.outHeight.coerceAtLeast(0)
                 if (width == 0 || height == 0) {
-                    // Exotic formats (AVIF/HEIC/TIFF/TGA/PPM/ICO/QOI) are decoded via FFmpegKit fallback
-                    if (detectedExt !in setOf("heic", "heif", "avif", "tiff", "tif", "tga", "ppm", "pgm", "pbm", "ico", "qoi", "jp2", "j2k")) {
+                    // Exotic formats (AVIF/HEIC/TIFF/TGA/PPM/PGM/PBM/ICO/QOI/PCX/SGI/HDR/JP2) decode via FFmpegKit fallback
+                    if (detectedExt !in setOf("heic", "heif", "avif", "tiff", "tif", "tga", "ppm", "pgm", "pbm", "ico", "qoi", "jp2", "j2k", "pcx", "sgi", "hdr", "dng", "raw", "cr2", "nef", "arw")) {
                         isCorrupt = true
                     }
                 }

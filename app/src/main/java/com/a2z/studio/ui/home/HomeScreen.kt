@@ -320,7 +320,7 @@ fun HomeScreen(
                                 )
                                 val leadSub = when (lead) {
                                     ToolId.VIDEO_COMPRESS, ToolId.IMAGE_COMPRESS, ToolId.AUDIO_COMPRESS, ToolId.PDF_COMPRESS -> "Balanced · Auto"
-                                    ToolId.IMAGE_CONVERT -> "11 photo formats"
+                                    ToolId.IMAGE_CONVERT -> "${com.a2z.studio.engine.ToolCatalog.formatsFor(ToolId.IMAGE_CONVERT).size} photo formats"
                                     ToolId.VIDEO_TO_GIF -> "Smooth GIF"
                                     ToolId.VIDEO_EXTRACT_AUDIO -> "MP3 · M4A · More"
                                     ToolId.ARCHIVE_CREATE -> "Zip · TAR · More"
@@ -694,7 +694,7 @@ private fun InlinePinnedTile(
         ToolId.VIDEO_EXTRACT_AUDIO -> "MP3 · M4A · More"
         ToolId.ARCHIVE_CREATE -> "Zip · Unzip"
         ToolId.IMAGE_COMPRESS -> "WebP · JPG · AVIF"
-        ToolId.IMAGE_CONVERT -> "11 formats"
+        ToolId.IMAGE_CONVERT -> "${com.a2z.studio.engine.ToolCatalog.formatsFor(ToolId.IMAGE_CONVERT).size} formats"
         ToolId.VIDEO_TO_GIF -> "Smooth GIF"
         ToolId.PDF_COMPRESS -> "Smaller PDF"
         ToolId.CHECKSUM_HASH -> "File check"

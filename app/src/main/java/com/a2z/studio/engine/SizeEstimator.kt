@@ -54,7 +54,11 @@ object SizeEstimator {
                         SmartPreset.BEST_QUALITY -> 1.05
                         SmartPreset.TARGET_SIZE -> 0.50
                     }
-                    OutputFormat.BMP, OutputFormat.TGA, OutputFormat.PPM -> 2.1
+                    OutputFormat.BMP, OutputFormat.TGA, OutputFormat.PPM, OutputFormat.SGI, OutputFormat.PCX -> 2.1
+                    OutputFormat.PGM -> 0.72
+                    OutputFormat.PBM -> 0.12
+                    OutputFormat.QOI, OutputFormat.JP2 -> 0.65
+                    OutputFormat.HDR -> 1.8
                     OutputFormat.TIFF -> 1.15
                     OutputFormat.ICO -> 0.08
                     OutputFormat.GIF -> 0.45
@@ -79,7 +83,8 @@ object SizeEstimator {
                 }
                 val isLosslessFmt = config.outputFormat in setOf(
                     OutputFormat.PNG, OutputFormat.WEBP_LOSSLESS, OutputFormat.BMP,
-                    OutputFormat.TIFF, OutputFormat.ICO, OutputFormat.TGA, OutputFormat.PPM
+                    OutputFormat.TIFF, OutputFormat.ICO, OutputFormat.TGA, OutputFormat.PPM,
+                    OutputFormat.PGM, OutputFormat.PBM, OutputFormat.QOI, OutputFormat.SGI, OutputFormat.PCX
                 )
                 val qLabel = if (isLosslessFmt) "Lossless" else if (config.outputFormat == OutputFormat.GIF) "256-color"
                 else config.advanced.customQuality?.let { "Q$it" } ?: when (config.preset) {

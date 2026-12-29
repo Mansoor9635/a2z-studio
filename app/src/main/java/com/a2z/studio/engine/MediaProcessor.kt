@@ -275,7 +275,14 @@ object MediaProcessor {
             throw IllegalStateException("FFmpeg produced an empty file for ${outFmt.label}.")
         }
 
-        val category = if (outFmt in setOf(OutputFormat.MP3, OutputFormat.M4A, OutputFormat.FLAC, OutputFormat.OGG, OutputFormat.OPUS, OutputFormat.WAV)) {
+        val category = if (outFmt in setOf(
+                OutputFormat.MP3, OutputFormat.M4A, OutputFormat.AAC, OutputFormat.FLAC,
+                OutputFormat.ALAC, OutputFormat.OGG, OutputFormat.OPUS, OutputFormat.WAV,
+                OutputFormat.AIFF, OutputFormat.AC3, OutputFormat.EAC3, OutputFormat.WMA,
+                OutputFormat.MP2, OutputFormat.WV, OutputFormat.TTA, OutputFormat.AU,
+                OutputFormat.CAF, OutputFormat.AMR, OutputFormat.SPX, OutputFormat.W64
+            )
+        ) {
             FileCategory.AUDIO
         } else FileCategory.VIDEO
 
@@ -397,13 +404,29 @@ object MediaProcessor {
         }
 
         when (config.outputFormat) {
+            // Audio formats (20 verified LGPL codecs!)
             OutputFormat.MP3 -> args += listOf("-vn", "-c:a", "libmp3lame", "-b:a", "${audioKbps}k")
             OutputFormat.FLAC -> args += listOf("-vn", "-c:a", "flac", "-compression_level", "6")
+            OutputFormat.ALAC -> args += listOf("-vn", "-c:a", "alac")
             OutputFormat.OGG -> args += listOf("-vn", "-c:a", "libvorbis", "-b:a", "${audioKbps}k")
             OutputFormat.OPUS -> args += listOf("-vn", "-c:a", "libopus", "-b:a", "${audioKbps}k")
-            OutputFormat.WAV -> args += listOf("-vn", "-c:a", "pcm_s16le")
+            OutputFormat.WAV, OutputFormat.W64 -> args += listOf("-vn", "-c:a", "pcm_s16le")
+            OutputFormat.AIFF, OutputFormat.AU, OutputFormat.CAF -> args += listOf("-vn", "-c:a", "pcm_s16be")
             OutputFormat.M4A -> args += listOf("-vn", "-c:a", "aac", "-b:a", "${audioKbps}k")
-            OutputFormat.MKV, OutputFormat.MP4_H264, OutputFormat.MP4_HEVC, OutputFormat.WEBM -> {
+            OutputFormat.AAC -> args += listOf("-vn", "-c:a", "aac", "-b:a", "${audioKbps}k", "-f", "adts")
+            OutputFormat.AC3 -> args += listOf("-vn", "-c:a", "ac3", "-b:a", "${audioKbps.coerceIn(96, 448)}k")
+            OutputFormat.EAC3 -> args += listOf("-vn", "-c:a", "eac3", "-b:a", "${audioKbps.coerceIn(96, 640)}k")
+            OutputFormat.WMA -> args += listOf("-vn", "-c:a", "wmav2", "-b:a", "${audioKbps.coerceIn(64, 320)}k")
+            OutputFormat.MP2 -> args += listOf("-vn", "-c:a", "mp2", "-b:a", "${audioKbps.coerceIn(64, 320)}k")
+            OutputFormat.WV -> args += listOf("-vn", "-c:a", "wavpack")
+            OutputFormat.TTA -> args += listOf("-vn", "-c:a", "tta")
+            OutputFormat.AMR -> args += listOf("-vn", "-ar", "8000", "-ac", "1", "-c:a", "libopencore_amrnb", "-b:a", "12.2k")
+            OutputFormat.SPX -> args += listOf("-vn", "-ar", "16000", "-c:a", "libspeex", "-b:a", "24k")
+
+            // Video formats (13 LGPL containers!)
+            OutputFormat.MKV, OutputFormat.MP4_H264, OutputFormat.MP4_HEVC, OutputFormat.M4V,
+            OutputFormat.MOV, OutputFormat.WEBM, OutputFormat.AVI, OutputFormat.FLV,
+            OutputFormat.THREE_GP, OutputFormat.WMV, OutputFormat.MPG, OutputFormat.TS, OutputFormat.OGV -> {
                 val targetKbps = config.advanced.videoBitrateKbps ?: when (config.preset) {
                     SmartPreset.SMALLEST -> 1500
                     SmartPreset.BALANCED -> 3800
@@ -420,26 +443,39 @@ object MediaProcessor {
                     SmartPreset.BALANCED -> 1080
                     else -> 0
                 }
-                if (h > 0 && (input.height == 0 || h < input.height)) {
+                if (config.outputFormat == OutputFormat.THREE_GP) {
+                    args += listOf("-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2")
+                } else if (h > 0 && (input.height == 0 || h < input.height)) {
                     args += listOf("-vf", "scale=-2:$h")
                 }
                 config.advanced.videoFps?.let { args += listOf("-r", it.toString()) }
 
-                // LGPL-safe video encoders only (no libx264/libx265 GPL!)
+                // LGPL-safe video codecs per container
                 when (config.outputFormat) {
                     OutputFormat.WEBM -> args += listOf("-c:v", "libvpx-vp9", "-b:v", "${targetKbps}k", "-deadline", "realtime", "-cpu-used", "6")
-                    else -> args += listOf("-c:v", "mpeg4", "-b:v", "${targetKbps}k", "-q:v", "4")
+                    OutputFormat.OGV -> args += listOf("-c:v", "libtheora", "-q:v", "6")
+                    OutputFormat.WMV -> args += listOf("-c:v", "wmv2", "-b:v", "${targetKbps}k")
+                    OutputFormat.FLV -> args += listOf("-c:v", "flv", "-b:v", "${targetKbps}k")
+                    OutputFormat.MPG -> args += listOf("-c:v", "mpeg2video", "-b:v", "${targetKbps}k")
+                    OutputFormat.THREE_GP -> args += listOf("-c:v", "mpeg4", "-b:v", "${targetKbps.coerceAtMost(1500)}k")
+                    OutputFormat.AVI -> args += listOf("-c:v", "mpeg4", "-b:v", "${targetKbps}k", "-q:v", "4")
+                    OutputFormat.TS, OutputFormat.MOV, OutputFormat.M4V, OutputFormat.MKV,
+                    OutputFormat.MP4_H264, OutputFormat.MP4_HEVC ->
+                        args += listOf("-c:v", "libopenh264", "-b:v", "${targetKbps}k", "-pix_fmt", "yuv420p")
                 }
                 if (config.advanced.muteAudio) {
                     args += "-an"
                 } else {
-                    if (config.outputFormat == OutputFormat.WEBM) {
-                        args += listOf("-c:a", "libopus", "-b:a", "${audioKbps}k")
-                    } else {
-                        args += listOf("-c:a", "aac", "-b:a", "${audioKbps}k")
+                    when (config.outputFormat) {
+                        OutputFormat.WEBM -> args += listOf("-c:a", "libopus", "-b:a", "${audioKbps}k")
+                        OutputFormat.OGV -> args += listOf("-c:a", "libvorbis", "-b:a", "${audioKbps}k")
+                        OutputFormat.WMV -> args += listOf("-c:a", "wmav2", "-b:a", "${audioKbps.coerceIn(64, 320)}k")
+                        OutputFormat.MPG -> args += listOf("-c:a", "mp2", "-b:a", "${audioKbps.coerceIn(64, 320)}k")
+                        OutputFormat.AVI, OutputFormat.FLV -> args += listOf("-c:a", "libmp3lame", "-b:a", "${audioKbps}k")
+                        else -> args += listOf("-c:a", "aac", "-b:a", "${audioKbps}k")
                     }
                 }
-                if (config.outputFormat != OutputFormat.MKV && config.outputFormat != OutputFormat.WEBM) {
+                if (config.outputFormat in setOf(OutputFormat.MP4_H264, OutputFormat.MP4_HEVC, OutputFormat.M4V, OutputFormat.MOV)) {
                     args += listOf("-movflags", "+faststart")
                 }
             }

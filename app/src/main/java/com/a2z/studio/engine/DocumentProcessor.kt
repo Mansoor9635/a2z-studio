@@ -291,26 +291,54 @@ object DocumentProcessor {
             return@withContext OutputItem(saved.absolutePath, uri.toString(), saved.name, "application/pdf", saved.length(), input.sizeBytes, input.uriString, extraSummary = "Exported text to PDF")
         }
 
-        val resultText = when (action) {
-            "Format" -> if (input.detectedExt == "json" || config.outputFormat == OutputFormat.JSON) {
-                val el = prettyJson.decodeFromString(JsonElement.serializer(), clean)
-                prettyJson.encodeToString(JsonElement.serializer(), el)
-            } else {
-                clean.lines().joinToString("\n") { it.trimEnd() }
-            }
-            "Minify" -> if (input.detectedExt == "json" || config.outputFormat == OutputFormat.JSON) {
-                val el = compactJson.decodeFromString(JsonElement.serializer(), clean)
-                compactJson.encodeToString(JsonElement.serializer(), el)
-            } else {
-                clean.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
-            }
-            else -> clean.lines().joinToString("\n") { it.trimEnd() }
-        }
         val outFmt = config.outputFormat
-        val staged = SafeFileStore.newTempFile(context, "txt", outFmt.ext)
+        val resultText = when (outFmt) {
+            OutputFormat.BASE64 -> android.util.Base64.encodeToString(clean.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+            OutputFormat.HTML -> {
+                val escaped = clean.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>$base</title>" +
+                    "<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{white-space:pre-wrap;background:#f4f5f7;padding:1rem;border-radius:12px}</style>" +
+                    "</head><body><h1>$base</h1><pre>$escaped</pre></body></html>"
+            }
+            OutputFormat.XML -> {
+                val escaped = clean.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<document name=\"$base\">\n  <content>$escaped</content>\n</document>\n"
+            }
+            OutputFormat.CSV -> clean.lines().filter { it.isNotBlank() }.mapIndexed { i, line ->
+                val esc = line.replace("\"", "\"\"")
+                "${i + 1},\"$esc\""
+            }.let { listOf("line,text") + it }.joinToString("\n")
+            OutputFormat.TSV -> clean.lines().filter { it.isNotBlank() }.mapIndexed { i, line ->
+                "${i + 1}\t${line.replace("\t", " ")}"
+            }.let { listOf("line\ttext") + it }.joinToString("\n")
+            OutputFormat.MD -> "# $base\n\n$clean\n"
+            OutputFormat.JSON -> runCatching {
+                val el = (if (action == "Minify") compactJson else prettyJson).decodeFromString(JsonElement.serializer(), clean)
+                (if (action == "Minify") compactJson else prettyJson).encodeToString(JsonElement.serializer(), el)
+            }.getOrElse {
+                val linesArr = clean.lines().joinToString(",") { "\"${it.replace("\\", "\\\\").replace("\"", "\\\"")}\"" }
+                "{\"name\":\"$base\",\"lines\":[$linesArr]}"
+            }
+            else -> when (action) {
+                "Format" -> if (input.detectedExt == "json") {
+                    runCatching {
+                        val el = prettyJson.decodeFromString(JsonElement.serializer(), clean)
+                        prettyJson.encodeToString(JsonElement.serializer(), el)
+                    }.getOrDefault(clean.lines().joinToString("\n") { it.trimEnd() })
+                } else clean.lines().joinToString("\n") { it.trimEnd() }
+                "Minify" -> if (input.detectedExt == "json") {
+                    runCatching {
+                        val el = compactJson.decodeFromString(JsonElement.serializer(), clean)
+                        compactJson.encodeToString(JsonElement.serializer(), el)
+                    }.getOrDefault(clean.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n"))
+                } else clean.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+                else -> clean.lines().joinToString("\n") { it.trimEnd() }
+            }
+        }
+        val staged = SafeFileStore.newTempFile(context, "txt", outFmt.ext.substringAfterLast('.'))
         staged.writeText(resultText, Charsets.UTF_8)
-        val (saved, uri) = SafeFileStore.promoteToPersistentOutput(context, staged, "${base}_clean.${outFmt.ext}", outFmt.mime, FileCategory.DOCUMENT)
-        OutputItem(saved.absolutePath, uri.toString(), saved.name, outFmt.mime, saved.length(), input.sizeBytes, input.uriString, extraSummary = "$action · UTF-8")
+        val (saved, uri) = SafeFileStore.promoteToPersistentOutput(context, staged, "${base}_a2z.${outFmt.ext}", outFmt.mime, FileCategory.DOCUMENT)
+        OutputItem(saved.absolutePath, uri.toString(), saved.name, outFmt.mime, saved.length(), input.sizeBytes, input.uriString, extraSummary = "${outFmt.simpleLabel} · UTF-8")
     }
 
     private fun writeTextToPdf(text: String, dest: File) {

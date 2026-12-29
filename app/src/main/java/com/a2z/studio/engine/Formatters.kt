@@ -157,39 +157,54 @@ object ToolCatalog {
             listOf(OutputFormat.WEBP, OutputFormat.JPG, OutputFormat.PNG, OutputFormat.AVIF)
         ToolId.IMAGE_CONVERT ->
             listOf(
-                OutputFormat.WEBP,
-                OutputFormat.WEBP_LOSSLESS,
-                OutputFormat.JPG,
-                OutputFormat.PNG,
-                OutputFormat.AVIF,
-                OutputFormat.BMP,
-                OutputFormat.TIFF,
-                OutputFormat.GIF,
-                OutputFormat.ICO,
-                OutputFormat.TGA,
-                OutputFormat.PPM
+                OutputFormat.WEBP, OutputFormat.WEBP_LOSSLESS, OutputFormat.JPG, OutputFormat.PNG,
+                OutputFormat.AVIF, OutputFormat.BMP, OutputFormat.TIFF, OutputFormat.GIF,
+                OutputFormat.ICO, OutputFormat.TGA, OutputFormat.PPM, OutputFormat.PGM,
+                OutputFormat.PBM, OutputFormat.PCX, OutputFormat.QOI, OutputFormat.JP2,
+                OutputFormat.SGI, OutputFormat.HDR
             )
         ToolId.IMAGE_RESIZE, ToolId.IMAGE_TRANSFORM ->
-            listOf(OutputFormat.WEBP, OutputFormat.JPG, OutputFormat.PNG)
+            listOf(OutputFormat.WEBP, OutputFormat.JPG, OutputFormat.PNG, OutputFormat.AVIF)
         ToolId.IMAGES_TO_PDF -> listOf(OutputFormat.PDF)
-        ToolId.VIDEO_COMPRESS, ToolId.VIDEO_CONVERT ->
-            listOf(OutputFormat.MP4_H264, OutputFormat.MP4_HEVC, OutputFormat.MKV, OutputFormat.WEBM)
-        ToolId.VIDEO_TRIM -> listOf(OutputFormat.MP4_H264, OutputFormat.MKV)
-        ToolId.VIDEO_EXTRACT_AUDIO ->
-            listOf(OutputFormat.M4A, OutputFormat.MP3, OutputFormat.OGG, OutputFormat.OPUS, OutputFormat.FLAC, OutputFormat.WAV)
+        ToolId.VIDEO_COMPRESS ->
+            listOf(OutputFormat.MP4_H264, OutputFormat.MP4_HEVC, OutputFormat.WEBM, OutputFormat.MKV)
+        ToolId.VIDEO_CONVERT ->
+            listOf(
+                OutputFormat.MP4_H264, OutputFormat.MP4_HEVC, OutputFormat.M4V, OutputFormat.MOV,
+                OutputFormat.MKV, OutputFormat.WEBM, OutputFormat.AVI, OutputFormat.FLV,
+                OutputFormat.THREE_GP, OutputFormat.WMV, OutputFormat.MPG, OutputFormat.TS,
+                OutputFormat.OGV, OutputFormat.GIF
+            )
+        ToolId.VIDEO_TRIM -> listOf(OutputFormat.MP4_H264, OutputFormat.MOV, OutputFormat.MKV, OutputFormat.WEBM)
+        ToolId.VIDEO_EXTRACT_AUDIO, ToolId.AUDIO_CONVERT ->
+            listOf(
+                OutputFormat.MP3, OutputFormat.M4A, OutputFormat.AAC, OutputFormat.FLAC,
+                OutputFormat.ALAC, OutputFormat.OGG, OutputFormat.OPUS, OutputFormat.WAV,
+                OutputFormat.AIFF, OutputFormat.AC3, OutputFormat.EAC3, OutputFormat.WMA,
+                OutputFormat.MP2, OutputFormat.WV, OutputFormat.TTA, OutputFormat.AU,
+                OutputFormat.CAF, OutputFormat.AMR, OutputFormat.SPX, OutputFormat.W64
+            )
+        ToolId.AUDIO_COMPRESS ->
+            listOf(OutputFormat.M4A, OutputFormat.MP3, OutputFormat.OPUS, OutputFormat.OGG, OutputFormat.AAC, OutputFormat.AMR)
         ToolId.VIDEO_TO_GIF -> listOf(OutputFormat.GIF)
         ToolId.VIDEO_FRAME_GRAB ->
-            listOf(OutputFormat.PNG, OutputFormat.JPG, OutputFormat.WEBP, OutputFormat.BMP, OutputFormat.TIFF)
-        ToolId.AUDIO_COMPRESS, ToolId.AUDIO_CONVERT ->
-            listOf(OutputFormat.M4A, OutputFormat.MP3, OutputFormat.OPUS, OutputFormat.OGG, OutputFormat.FLAC, OutputFormat.WAV)
+            listOf(OutputFormat.PNG, OutputFormat.JPG, OutputFormat.WEBP, OutputFormat.AVIF, OutputFormat.BMP, OutputFormat.TIFF)
         ToolId.AUDIO_TRIM ->
-            listOf(OutputFormat.M4A, OutputFormat.MP3, OutputFormat.FLAC, OutputFormat.OGG, OutputFormat.WAV)
+            listOf(OutputFormat.M4A, OutputFormat.MP3, OutputFormat.FLAC, OutputFormat.OGG, OutputFormat.OPUS, OutputFormat.WAV, OutputFormat.AIFF)
         ToolId.PDF_COMPRESS, ToolId.PDF_MERGE, ToolId.PDF_SPLIT, ToolId.PDF_ROTATE, ToolId.PDF_SECURITY ->
             listOf(OutputFormat.PDF)
         ToolId.PDF_TO_IMAGES ->
-            listOf(OutputFormat.PNG, OutputFormat.JPG, OutputFormat.WEBP, OutputFormat.BMP, OutputFormat.TIFF)
-        ToolId.TEXT_UTILITY -> listOf(OutputFormat.JSON, OutputFormat.TXT, OutputFormat.PDF)
-        ToolId.ARCHIVE_CREATE -> listOf(OutputFormat.ZIP, OutputFormat.TAR_GZ, OutputFormat.TAR_XZ)
+            listOf(OutputFormat.PNG, OutputFormat.JPG, OutputFormat.WEBP, OutputFormat.AVIF, OutputFormat.BMP, OutputFormat.TIFF)
+        ToolId.TEXT_UTILITY ->
+            listOf(
+                OutputFormat.JSON, OutputFormat.TXT, OutputFormat.CSV, OutputFormat.TSV,
+                OutputFormat.XML, OutputFormat.HTML, OutputFormat.MD, OutputFormat.BASE64, OutputFormat.PDF
+            )
+        ToolId.ARCHIVE_CREATE ->
+            listOf(
+                OutputFormat.ZIP, OutputFormat.SEVEN_Z, OutputFormat.TAR, OutputFormat.TAR_GZ,
+                OutputFormat.TAR_BZ2, OutputFormat.TAR_XZ, OutputFormat.JAR, OutputFormat.CPIO, OutputFormat.AR
+            )
         ToolId.ARCHIVE_EXTRACT -> listOf(OutputFormat.ZIP)
         ToolId.CHECKSUM_HASH -> listOf(OutputFormat.HASH)
     }

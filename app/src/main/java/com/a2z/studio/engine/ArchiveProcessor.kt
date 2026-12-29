@@ -10,11 +10,20 @@ import com.a2z.studio.model.TaskConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.apache.commons.compress.archivers.ar.ArArchiveEntry
+import org.apache.commons.compress.archivers.ar.ArArchiveOutputStream
+import org.apache.commons.compress.archivers.cpio.CpioArchiveEntry
+import org.apache.commons.compress.archivers.cpio.CpioArchiveOutputStream
+import org.apache.commons.compress.archivers.jar.JarArchiveEntry
+import org.apache.commons.compress.archivers.jar.JarArchiveOutputStream
+import org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
+import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
@@ -52,10 +61,38 @@ object ArchiveProcessor {
         val buf = ByteArray(ioBufferSize(context))
 
         when (fmt) {
-            OutputFormat.TAR_GZ, OutputFormat.TAR_XZ -> {
+            OutputFormat.SEVEN_Z -> {
+                SevenZOutputFile(staged).use { sz ->
+                    files.forEach { info ->
+                        coroutineContext.ensureActive()
+                        val safeName = SafeFileStore.sanitizeFilename(info.displayName)
+                        val entry = SevenZArchiveEntry().apply {
+                            name = safeName
+                            size = info.sizeBytes.coerceAtLeast(0L)
+                        }
+                        sz.putArchiveEntry(entry)
+                        context.contentResolver.openInputStream(Uri.parse(info.uriString))?.use { inp ->
+                            while (true) {
+                                val n = inp.read(buf)
+                                if (n <= 0) break
+                                sz.write(buf, 0, n)
+                                written += n
+                                onProgress((written.toFloat() / totalBytes).coerceIn(0f, 0.96f), "Packing 7z: ${info.displayName}")
+                            }
+                        }
+                        sz.closeArchiveEntry()
+                    }
+                    sz.finish()
+                }
+            }
+            OutputFormat.TAR, OutputFormat.TAR_GZ, OutputFormat.TAR_BZ2, OutputFormat.TAR_XZ -> {
                 val baseOut = BufferedOutputStream(FileOutputStream(staged))
-                val compOut = if (fmt == OutputFormat.TAR_XZ) XZCompressorOutputStream(baseOut)
-                else GzipCompressorOutputStream(baseOut)
+                val compOut = when (fmt) {
+                    OutputFormat.TAR_XZ -> XZCompressorOutputStream(baseOut)
+                    OutputFormat.TAR_BZ2 -> BZip2CompressorOutputStream(baseOut)
+                    OutputFormat.TAR_GZ -> GzipCompressorOutputStream(baseOut)
+                    else -> baseOut
+                }
                 TarArchiveOutputStream(compOut).use { tos ->
                     tos.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
                     files.forEach { info ->
@@ -75,6 +112,66 @@ object ArchiveProcessor {
                         tos.closeArchiveEntry()
                     }
                     tos.finish()
+                }
+            }
+            OutputFormat.JAR -> {
+                JarArchiveOutputStream(BufferedOutputStream(FileOutputStream(staged))).use { jos ->
+                    files.forEach { info ->
+                        coroutineContext.ensureActive()
+                        jos.putArchiveEntry(JarArchiveEntry(SafeFileStore.sanitizeFilename(info.displayName)))
+                        context.contentResolver.openInputStream(Uri.parse(info.uriString))?.use { inp ->
+                            while (true) {
+                                val n = inp.read(buf)
+                                if (n <= 0) break
+                                jos.write(buf, 0, n)
+                                written += n
+                                onProgress((written.toFloat() / totalBytes).coerceIn(0f, 0.96f), "Packing ${info.displayName}")
+                            }
+                        }
+                        jos.closeArchiveEntry()
+                    }
+                    jos.finish()
+                }
+            }
+            OutputFormat.CPIO -> {
+                CpioArchiveOutputStream(BufferedOutputStream(FileOutputStream(staged))).use { cos ->
+                    files.forEach { info ->
+                        coroutineContext.ensureActive()
+                        val name = SafeFileStore.sanitizeFilename(info.displayName)
+                        val entry = CpioArchiveEntry(name, info.sizeBytes.coerceAtLeast(0L))
+                        cos.putArchiveEntry(entry)
+                        context.contentResolver.openInputStream(Uri.parse(info.uriString))?.use { inp ->
+                            while (true) {
+                                val n = inp.read(buf)
+                                if (n <= 0) break
+                                cos.write(buf, 0, n)
+                                written += n
+                                onProgress((written.toFloat() / totalBytes).coerceIn(0f, 0.96f), "Packing ${info.displayName}")
+                            }
+                        }
+                        cos.closeArchiveEntry()
+                    }
+                    cos.finish()
+                }
+            }
+            OutputFormat.AR -> {
+                ArArchiveOutputStream(BufferedOutputStream(FileOutputStream(staged))).use { aos ->
+                    files.forEach { info ->
+                        coroutineContext.ensureActive()
+                        val shortName = SafeFileStore.sanitizeFilename(info.displayName).take(16)
+                        aos.putArchiveEntry(ArArchiveEntry(shortName, info.sizeBytes.coerceAtLeast(0L)))
+                        context.contentResolver.openInputStream(Uri.parse(info.uriString))?.use { inp ->
+                            while (true) {
+                                val n = inp.read(buf)
+                                if (n <= 0) break
+                                aos.write(buf, 0, n)
+                                written += n
+                                onProgress((written.toFloat() / totalBytes).coerceIn(0f, 0.96f), "Packing ${info.displayName}")
+                            }
+                        }
+                        aos.closeArchiveEntry()
+                    }
+                    aos.finish()
                 }
             }
             else -> {

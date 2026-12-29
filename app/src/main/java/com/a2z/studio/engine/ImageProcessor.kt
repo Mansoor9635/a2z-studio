@@ -99,13 +99,23 @@ object ImageProcessor {
                 writePpmP6(transformed, staged)
                 100
             }
+            OutputFormat.PGM -> {
+                writePgmP5(transformed, staged)
+                100
+            }
+            OutputFormat.PBM -> {
+                writePbmP4(transformed, staged)
+                100
+            }
             OutputFormat.ICO -> {
                 val (iw, ih) = writeIcoPng(transformed, staged)
                 outWidth = iw
                 outHeight = ih
                 100
             }
-            OutputFormat.AVIF, OutputFormat.TIFF, OutputFormat.GIF -> {
+            OutputFormat.AVIF, OutputFormat.TIFF, OutputFormat.GIF,
+            OutputFormat.PCX, OutputFormat.QOI, OutputFormat.JP2,
+            OutputFormat.SGI, OutputFormat.HDR -> {
                 encodeStaticViaFfmpeg(context, transformed, staged, format, config.preset)
             }
             OutputFormat.PNG -> {
@@ -181,7 +191,8 @@ object ImageProcessor {
 
         val isLossless = format in setOf(
             OutputFormat.PNG, OutputFormat.WEBP_LOSSLESS, OutputFormat.BMP,
-            OutputFormat.TIFF, OutputFormat.ICO, OutputFormat.TGA, OutputFormat.PPM
+            OutputFormat.TIFF, OutputFormat.ICO, OutputFormat.TGA, OutputFormat.PPM,
+            OutputFormat.PGM, OutputFormat.PBM, OutputFormat.QOI, OutputFormat.SGI, OutputFormat.PCX
         )
         OutputItem(
             filePath = savedFile.absolutePath,
@@ -453,8 +464,12 @@ object ImageProcessor {
             OutputFormat.BMP -> writeBmp24(bmp, dest)
             OutputFormat.TGA -> writeTga24(bmp, dest)
             OutputFormat.PPM -> writePpmP6(bmp, dest)
+            OutputFormat.PGM -> writePgmP5(bmp, dest)
+            OutputFormat.PBM -> writePbmP4(bmp, dest)
             OutputFormat.ICO -> writeIcoPng(bmp, dest)
-            OutputFormat.AVIF, OutputFormat.TIFF, OutputFormat.GIF -> encodeStaticViaFfmpeg(context, bmp, dest, fmt, SmartPreset.BALANCED)
+            OutputFormat.AVIF, OutputFormat.TIFF, OutputFormat.GIF,
+            OutputFormat.PCX, OutputFormat.QOI, OutputFormat.JP2,
+            OutputFormat.SGI, OutputFormat.HDR -> encodeStaticViaFfmpeg(context, bmp, dest, fmt, SmartPreset.BALANCED)
             else -> FileOutputStream(dest).use { out ->
                 val cf = toCompressFormat(fmt)
                 val q = if (fmt == OutputFormat.PNG || fmt == OutputFormat.WEBP_LOSSLESS) 100 else quality.coerceIn(10, 100)
@@ -554,6 +569,52 @@ object ImageProcessor {
         }
     }
 
+    /** Encodes a Netpbm P5 binary grayscale PGM image. */
+    private fun writePgmP5(bmp: Bitmap, dest: File) {
+        val w = bmp.width; val h = bmp.height
+        val pixels = IntArray(w)
+        FileOutputStream(dest).buffered(16 * 1024).use { out ->
+            out.write("P5\n$w $h\n255\n".toByteArray(Charsets.US_ASCII))
+            val rowBuf = ByteArray(w)
+            for (y in 0 until h) {
+                bmp.getPixels(pixels, 0, w, 0, y, w, 1)
+                for (x in 0 until w) {
+                    val p = pixels[x]
+                    val r = (p shr 16) and 0xFF
+                    val g = (p shr 8) and 0xFF
+                    val b = p and 0xFF
+                    rowBuf[x] = ((r * 77 + g * 150 + b * 29) shr 8).toByte()
+                }
+                out.write(rowBuf)
+            }
+            out.flush()
+        }
+    }
+
+    /** Encodes a Netpbm P4 binary 1-bit monochrome PBM image. */
+    private fun writePbmP4(bmp: Bitmap, dest: File) {
+        val w = bmp.width; val h = bmp.height
+        val pixels = IntArray(w)
+        val rowBytes = (w + 7) / 8
+        FileOutputStream(dest).buffered(16 * 1024).use { out ->
+            out.write("P4\n$w $h\n".toByteArray(Charsets.US_ASCII))
+            val rowBuf = ByteArray(rowBytes)
+            for (y in 0 until h) {
+                bmp.getPixels(pixels, 0, w, 0, y, w, 1)
+                rowBuf.fill(0)
+                for (x in 0 until w) {
+                    val p = pixels[x]
+                    val lum = (((p shr 16) and 0xFF) * 77 + ((p shr 8) and 0xFF) * 150 + (p and 0xFF) * 29) shr 8
+                    if (lum < 128) {
+                        rowBuf[x / 8] = (rowBuf[x / 8].toInt() or (1 shl (7 - (x % 8)))).toByte()
+                    }
+                }
+                out.write(rowBuf)
+            }
+            out.flush()
+        }
+    }
+
     /** Encodes a modern PNG-wrapped Windows ICO icon (max 256px edge). */
     private fun writeIcoPng(bmp: Bitmap, dest: File): Pair<Int, Int> {
         val maxSide = 256
@@ -628,6 +689,11 @@ object ImageProcessor {
                     "-frames:v", "1",
                     dest.absolutePath
                 )
+                OutputFormat.PCX -> arrayOf("-y", "-i", tmpPng.absolutePath, "-c:v", "pcx", "-frames:v", "1", dest.absolutePath)
+                OutputFormat.QOI -> arrayOf("-y", "-i", tmpPng.absolutePath, "-c:v", "qoi", "-frames:v", "1", dest.absolutePath)
+                OutputFormat.JP2 -> arrayOf("-y", "-i", tmpPng.absolutePath, "-c:v", "jpeg2000", "-frames:v", "1", dest.absolutePath)
+                OutputFormat.SGI -> arrayOf("-y", "-i", tmpPng.absolutePath, "-c:v", "sgi", "-frames:v", "1", dest.absolutePath)
+                OutputFormat.HDR -> arrayOf("-y", "-i", tmpPng.absolutePath, "-c:v", "hdr", "-frames:v", "1", dest.absolutePath)
                 else -> throw UnsupportedFileException("Unsupported image encoder: ${format.label}")
             }
             val session = com.arthenica.ffmpegkit.FFmpegKit.executeWithArguments(args)
