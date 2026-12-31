@@ -4,15 +4,16 @@ A native, privacy-first Android app for compressing, converting, and editing ima
 
 No uploads, no ads, no tracking, no broad storage permissions — original files are never overwritten or deleted without asking.
 
-## Download APK (v1.0.7)
-- **Android phones (recommended, `arm64-v8a`, 38.8 MB):** [Download `A2Z-Studio-v1.0.7-arm64-v8a.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.7/A2Z-Studio-v1.0.7-arm64-v8a.apk)
-- **Universal (`arm64-v8a` + `x86_64` / emulators, 75.4 MB):** [Download `A2Z-Studio-v1.0.7-universal.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.7/A2Z-Studio-v1.0.7-universal.apk)
+## Download APK (v1.0.8)
+- **Android phones (recommended, `arm64-v8a`, 38.8 MB):** [Download `A2Z-Studio-v1.0.8-arm64-v8a.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.8/A2Z-Studio-v1.0.8-arm64-v8a.apk)
+- **Universal (`arm64-v8a` + `x86_64` / emulators, 75.4 MB):** [Download `A2Z-Studio-v1.0.8-universal.apk`](https://github.com/Mansoor9635/a2z-studio/releases/download/v1.0.8/A2Z-Studio-v1.0.8-universal.apk)
 - **All releases:** [github.com/Mansoor9635/a2z-studio/releases](https://github.com/Mansoor9635/a2z-studio/releases)
 
 > **Install note:** These preview builds are R8-minified and signed with the standard Android debug key for direct sideloading (Android may ask to allow installs from your browser/Files app). For Google Play or production distribution, rebuild and sign with your own private keystore.
 
 ### Verified Performance
-- **Physical device (`vivo I2304`, Android 16, v1.0.2 R8 `arm64-v8a`):** cold start **`282 ms`**, idle `TOTAL PSS` **`45.3 MB`** (Java heap `3.6 MB`), lazy FFmpeg load **`8 ms` on demand** (`0 ms` at launch).
+- **Physical device (`vivo I2304`, Android 16, v1.0.8 R8 `arm64-v8a`):** cold start **`294 ms`**, **36/36** live tool & format checks passing with **0 crashes**.
+- **Physical device (`vivo I2304`, Android 16, v1.0.2 R8 `arm64-v8a`):** idle `TOTAL PSS` **`45.3 MB`** (Java heap `3.6 MB`), lazy FFmpeg load **`8 ms` on demand** (`0 ms` at launch).
 - **Emulator (`Medium_Phone_API_37.0`, v1.0.4 R8 `universal`):** cold start **`892 ms`**, idle `TOTAL PSS` **`25.5 MB`** (Java heap `3.3 MB`), **1 missed Vsync** (`9.21%` jank, `99th: 65 ms`) across 228 zero-recomposition tab-glide frames.
 
 ## Highlights

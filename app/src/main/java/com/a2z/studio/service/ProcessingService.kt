@@ -98,7 +98,7 @@ class ProcessingService : Service() {
         )
         val header = if (activeCount > 1) "$title (+${activeCount - 1} more)" else title
         return NotificationCompat.Builder(this, CHANNEL_JOBS)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_launcher_mark)
             .setContentTitle(header)
             .setContentText(subtitle.ifBlank { "$progress% complete" })
             .setOnlyAlertOnce(true)

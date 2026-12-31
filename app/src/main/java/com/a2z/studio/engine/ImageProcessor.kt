@@ -84,31 +84,47 @@ object ImageProcessor {
 
         val format = config.outputFormat
         val staged = SafeFileStore.newTempFile(context, "img", format.ext)
-        var outWidth = transformed.width
-        var outHeight = transformed.height
+        // Composite transparent images over white before encoding opaque formats so alpha never turns black.
+        val opaqueFormats = setOf(
+            OutputFormat.JPG, OutputFormat.BMP, OutputFormat.TGA,
+            OutputFormat.PPM, OutputFormat.PGM, OutputFormat.PBM,
+            OutputFormat.PCX, OutputFormat.SGI, OutputFormat.HDR
+        )
+        val working = if (format in opaqueFormats && transformed.hasAlpha()) {
+            val flattened = Bitmap.createBitmap(transformed.width, transformed.height, Bitmap.Config.ARGB_8888)
+            Canvas(flattened).apply {
+                drawColor(Color.WHITE)
+                drawBitmap(transformed, 0f, 0f, null)
+            }
+            transformed.recycle()
+            flattened
+        } else transformed
+
+        var outWidth = working.width
+        var outHeight = working.height
         val quality = when (format) {
             OutputFormat.BMP -> {
-                writeBmp24(transformed, staged)
+                writeBmp24(working, staged)
                 100
             }
             OutputFormat.TGA -> {
-                writeTga24(transformed, staged)
+                writeTga24(working, staged)
                 100
             }
             OutputFormat.PPM -> {
-                writePpmP6(transformed, staged)
+                writePpmP6(working, staged)
                 100
             }
             OutputFormat.PGM -> {
-                writePgmP5(transformed, staged)
+                writePgmP5(working, staged)
                 100
             }
             OutputFormat.PBM -> {
-                writePbmP4(transformed, staged)
+                writePbmP4(working, staged)
                 100
             }
             OutputFormat.ICO -> {
-                val (iw, ih) = writeIcoPng(transformed, staged)
+                val (iw, ih) = writeIcoPng(working, staged)
                 outWidth = iw
                 outHeight = ih
                 100
@@ -116,11 +132,11 @@ object ImageProcessor {
             OutputFormat.AVIF, OutputFormat.TIFF, OutputFormat.GIF,
             OutputFormat.PCX, OutputFormat.QOI, OutputFormat.JP2,
             OutputFormat.SGI, OutputFormat.HDR -> {
-                encodeStaticViaFfmpeg(context, transformed, staged, format, config.preset)
+                encodeStaticViaFfmpeg(context, working, staged, format, config.preset)
             }
             OutputFormat.PNG -> {
                 FileOutputStream(staged).use { out ->
-                    if (!transformed.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    if (!working.compress(Bitmap.CompressFormat.PNG, 100, out)) {
                         throw IllegalStateException("Image encoder failed for ${format.label}.")
                     }
                     out.flush()
@@ -135,7 +151,7 @@ object ImageProcessor {
                     Bitmap.CompressFormat.WEBP
                 }
                 FileOutputStream(staged).use { out ->
-                    if (!transformed.compress(cf, 100, out)) {
+                    if (!working.compress(cf, 100, out)) {
                         throw IllegalStateException("Image encoder failed for ${format.label}.")
                     }
                     out.flush()
@@ -146,7 +162,7 @@ object ImageProcessor {
                 val compressFmt = toCompressFormat(format)
                 if (config.toolId == ToolId.IMAGE_COMPRESS && config.preset == SmartPreset.TARGET_SIZE) {
                     val targetBytes = (config.advanced.targetSizeKb.coerceAtLeast(5L) * 1024L)
-                    val result = encodeToTargetBytes(transformed, compressFmt, targetBytes, staged)
+                    val result = encodeToTargetBytes(working, compressFmt, targetBytes, staged)
                     outWidth = result.first
                     outHeight = result.second
                     result.third
@@ -158,7 +174,7 @@ object ImageProcessor {
                         SmartPreset.TARGET_SIZE -> 75
                     }).coerceIn(10, 100)
                     FileOutputStream(staged).use { out ->
-                        if (!transformed.compress(compressFmt, q, out)) {
+                        if (!working.compress(compressFmt, q, out)) {
                             throw IllegalStateException("Image encoder failed for ${format.label}.")
                         }
                         out.flush()
@@ -178,7 +194,7 @@ object ImageProcessor {
 
         val w = outWidth
         val h = outHeight
-        transformed.recycle()
+        working.recycle()
 
         val prefix = config.advanced.renamePrefix.trim()
         val base = if (prefix.isNotEmpty()) "${prefix}_${index + 1}" else "${Formatters.baseNameWithoutExt(input.displayName)}_a2z"

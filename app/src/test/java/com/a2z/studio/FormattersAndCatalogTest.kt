@@ -71,4 +71,16 @@ class FormattersAndCatalogTest {
         assertEquals(false, com.a2z.studio.engine.AppUpdater.isNewerVersion("v1.0.3", "1.0.3"))
         assertEquals(false, com.a2z.studio.engine.AppUpdater.isNewerVersion("v1.0.2", "1.0.3"))
     }
+
+    @Test
+    fun outputFolderFollowsOutputMimeNotInputCategory() {
+        assertEquals("Pictures/A2Z Studio", SafeFileStore.folderLabelForMime("image/png"))
+        assertEquals("Pictures/A2Z Studio", SafeFileStore.folderLabelForMime("image/gif"))
+        assertEquals("Movies/A2Z Studio", SafeFileStore.folderLabelForMime("video/mp4"))
+        assertEquals("Music/A2Z Studio", SafeFileStore.folderLabelForMime("audio/mpeg"))
+        assertEquals("Music/A2Z Studio", SafeFileStore.folderLabelForMime("audio/mp4"))
+        assertEquals("Download/A2Z Studio", SafeFileStore.folderLabelForMime("application/pdf"))
+        assertEquals("Download/A2Z Studio", SafeFileStore.folderLabelForMime("application/zip"))
+        assertEquals("Download/A2Z Studio", SafeFileStore.folderLabelForMime("text/plain"))
+    }
 }

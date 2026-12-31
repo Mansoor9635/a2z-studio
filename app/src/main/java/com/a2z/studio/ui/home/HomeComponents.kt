@@ -904,16 +904,7 @@ fun SelectedFilePanel(
             }
 
             // Secondary file management row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Original stays untouched",
-                    style = AdaptiveType.label,
-                    color = c.ink3
-                )
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 Text(
                     text = "Change file",
                     style = AdaptiveType.labelStrong,

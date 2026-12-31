@@ -1,6 +1,6 @@
 package com.a2z.studio.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -8,6 +8,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -92,12 +93,12 @@ val LocalToastController = staticCompositionLocalOf<AdaptiveToastController> {
 
 /**
  * Floating flagship toast capsule rendered cleanly above the dock/bottom bar.
- * Spring entrance/exit, swipe-down to dismiss, optional quick action, TalkBack live region.
+ * AnimatedContent handles rapid consecutive messages cleanly; swipe down or tap to dismiss.
  */
 @Composable
 fun AdaptiveToastHost(
     controller: AdaptiveToastController,
-    bottomOffset: Dp = 104.dp,
+    bottomOffset: Dp = 110.dp,
     modifier: Modifier = Modifier
 ) {
     val msg by controller.current.collectAsState()
@@ -125,75 +126,85 @@ fun AdaptiveToastHost(
             .padding(bottom = bottomOffset),
         contentAlignment = Alignment.BottomCenter
     ) {
-        AnimatedVisibility(
-            visible = msg != null,
-            enter = if (reduced) fadeIn() else slideInVertically(
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
-                initialOffsetY = { it / 2 + 24 }
-            ) + scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f)) + fadeIn(),
-            exit = if (reduced) fadeOut() else slideOutVertically(
-                animationSpec = spring(dampingRatio = 0.92f, stiffness = 620f),
-                targetOffsetY = { it / 2 + 24 }
-            ) + scaleOut(targetScale = 0.94f) + fadeOut()
-        ) {
-            val active = msg ?: return@AnimatedVisibility
-            val (tint, badgeBg, icon) = when (active.tone) {
-                ToastTone.SUCCESS -> Triple(c.ok, c.okBg, AdaptiveIcons.Check)
-                ToastTone.WARN -> Triple(c.warn, c.warnBg, AdaptiveIcons.Alert)
-                ToastTone.ERROR -> Triple(c.err, c.errBg, AdaptiveIcons.Alert)
-                ToastTone.INFO -> Triple(c.accent, c.accentSoft, AdaptiveIcons.Info)
-            }
-            Surface(
-                shape = RoundedCornerShape(AdaptiveRadius.pill),
-                color = c.glass,
-                border = BorderStroke(1.dp, c.glassRim),
-                shadowElevation = if (c.isDark) 10.dp else 6.dp,
-                modifier = Modifier
-                    .pointerInput(active.id) {
-                        detectVerticalDragGestures { _, drag ->
-                            if (drag > 12f) controller.dismiss()
-                        }
-                    }
-                    .clickable { controller.dismiss() }
-                    .semantics { liveRegion = LiveRegionMode.Polite }
-            ) {
-                Row(
+        AnimatedContent(
+            targetState = msg,
+            contentKey = { it?.id ?: 0L },
+            transitionSpec = {
+                if (reduced) {
+                    fadeIn() togetherWith fadeOut()
+                } else {
+                    (slideInVertically(
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+                        initialOffsetY = { it / 2 + 20 }
+                    ) + scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f)) + fadeIn()) togetherWith
+                        (slideOutVertically(
+                            animationSpec = spring(dampingRatio = 0.92f, stiffness = 620f),
+                            targetOffsetY = { it / 2 + 16 }
+                        ) + scaleOut(targetScale = 0.95f) + fadeOut())
+                }
+            },
+            label = "toastSwap"
+        ) { active ->
+            if (active != null) {
+                val (tint, badgeBg, icon) = when (active.tone) {
+                    ToastTone.SUCCESS -> Triple(c.ok, c.okBg, AdaptiveIcons.Check)
+                    ToastTone.WARN -> Triple(c.warn, c.warnBg, AdaptiveIcons.Alert)
+                    ToastTone.ERROR -> Triple(c.err, c.errBg, AdaptiveIcons.Alert)
+                    ToastTone.INFO -> Triple(c.accent, c.accentSoft, AdaptiveIcons.Info)
+                }
+                Surface(
+                    shape = RoundedCornerShape(AdaptiveRadius.pill),
+                    color = c.glass,
+                    border = BorderStroke(1.dp, c.glassRim),
+                    shadowElevation = if (c.isDark) 10.dp else 6.dp,
                     modifier = Modifier
-                        .sizeIn(minHeight = 46.dp)
-                        .padding(start = 8.dp, end = if (active.actionLabel != null) 8.dp else 16.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .pointerInput(active.id) {
+                            detectVerticalDragGestures { _, drag ->
+                                if (drag > 12f) controller.dismiss()
+                            }
+                        }
+                        .clickable { controller.dismiss() }
+                        .semantics { liveRegion = LiveRegionMode.Polite }
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(badgeBg),
-                        contentAlignment = Alignment.Center
+                            .sizeIn(minHeight = 46.dp)
+                            .padding(start = 8.dp, end = if (active.actionLabel != null) 8.dp else 16.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
-                    }
-                    Text(
-                        text = active.text,
-                        style = AdaptiveType.labelStrong,
-                        color = c.ink,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (active.actionLabel != null && active.onAction != null) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(AdaptiveRadius.pill))
-                                .background(c.accentSoft)
-                                .clickable {
-                                    controller.dismiss()
-                                    active.onAction.invoke()
-                                }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(badgeBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(active.actionLabel, style = AdaptiveType.labelStrong, color = c.accent, maxLines = 1)
+                            Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
+                        }
+                        Text(
+                            text = active.text,
+                            style = AdaptiveType.labelStrong,
+                            color = c.ink,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (active.actionLabel != null && active.onAction != null) {
+                            Box(
+                                modifier = Modifier
+                                    .sizeIn(minHeight = 34.dp)
+                                    .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                                    .background(c.accentSoft)
+                                    .clickable {
+                                        controller.dismiss()
+                                        active.onAction.invoke()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(active.actionLabel, style = AdaptiveType.labelStrong, color = c.accent, maxLines = 1)
+                            }
                         }
                     }
                 }

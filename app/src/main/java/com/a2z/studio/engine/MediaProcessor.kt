@@ -56,7 +56,8 @@ object MediaProcessor {
             ToolId.VIDEO_FRAME_GRAB -> grabVideoFrame(context, input, config, onProgress)
             ToolId.VIDEO_TO_GIF -> convertToGifFfmpeg(context, input, config, onProgress)
             ToolId.VIDEO_EXTRACT_AUDIO, ToolId.AUDIO_COMPRESS, ToolId.AUDIO_CONVERT, ToolId.AUDIO_TRIM -> {
-                if (config.outputFormat == OutputFormat.M4A && config.toolId == ToolId.VIDEO_EXTRACT_AUDIO) {
+                val hasTrim = config.advanced.trimEndMs > config.advanced.trimStartMs && config.advanced.trimStartMs >= 0L
+                if (config.outputFormat == OutputFormat.M4A && config.toolId == ToolId.VIDEO_EXTRACT_AUDIO && !hasTrim) {
                     runCatching { transcodeMedia3AudioOnly(context, input, config, onProgress) }
                         .getOrElse { transcodeWithFfmpeg(context, input, config, index, onProgress) }
                 } else {
@@ -64,18 +65,22 @@ object MediaProcessor {
                 }
             }
             else -> {
-                val useFfmpeg = config.outputFormat.usesFfmpeg ||
-                    input.detectedExt in setOf("mkv", "avi", "flv") ||
-                    config.advanced.videoBitrateKbps != null ||
-                    config.preset == SmartPreset.TARGET_SIZE
-                if (useFfmpeg) {
-                    transcodeWithFfmpeg(context, input, config, index, onProgress)
+                if (config.outputFormat == OutputFormat.GIF) {
+                    convertToGifFfmpeg(context, input, config, onProgress)
                 } else {
-                    runCatching { transcodeMedia3Video(context, input, config, index, onProgress) }
-                        .getOrElse {
-                            onProgress(0.05f, "Switching to FFmpeg LGPL", false)
-                            transcodeWithFfmpeg(context, input, config, index, onProgress)
-                        }
+                    val useFfmpeg = config.outputFormat.usesFfmpeg ||
+                        input.detectedExt in setOf("mkv", "avi", "flv", "wmv", "mpg", "mpeg", "ogv", "ts") ||
+                        config.advanced.videoBitrateKbps != null ||
+                        config.preset == SmartPreset.TARGET_SIZE
+                    if (useFfmpeg) {
+                        transcodeWithFfmpeg(context, input, config, index, onProgress)
+                    } else {
+                        runCatching { transcodeMedia3Video(context, input, config, index, onProgress) }
+                            .getOrElse {
+                                onProgress(0.05f, "Switching encoder\u2026", false)
+                                transcodeWithFfmpeg(context, input, config, index, onProgress)
+                            }
+                    }
                 }
             }
         }
@@ -259,13 +264,15 @@ object MediaProcessor {
         val inputArg = safInput ?: tempCopy!!.absolutePath
 
         val args = buildFfmpegArgs(context, inputArg, staged.absolutePath, input, config)
-        onProgress(0.03f, "Encoding via FFmpeg LGPL", false)
+        onProgress(0.02f, "Processing\u2026", false)
 
         try {
             executeFfmpegAsync(
                 args = args,
-                durationMs = input.durationMs.coerceAtLeast(1000L),
-                onProgress = { pct -> onProgress(pct, "FFmpeg ${(pct * 100).toInt()}%", false) }
+                durationMs = if (config.advanced.trimEndMs > config.advanced.trimStartMs) {
+                    config.advanced.trimEndMs - config.advanced.trimStartMs
+                } else input.durationMs,
+                onProgress = { pct -> onProgress(pct, "Processing ${(pct * 100).toInt()}%", false) }
             )
         } finally {
             tempCopy?.let { runCatching { it.delete() } }
@@ -331,21 +338,24 @@ object MediaProcessor {
 
         val args = arrayOf(
             "-y",
-            "-ss", "%.2f".format(startSec),
-            "-t", "%.2f".format(maxDurSec),
+            "-ss", String.format(java.util.Locale.US, "%.2f", startSec),
+            "-t", String.format(java.util.Locale.US, "%.2f", maxDurSec),
             "-i", inputArg,
             "-vf", filter,
             "-loop", "0",
             staged.absolutePath
         )
 
-        onProgress(0.05f, "Generating palette GIF", false)
+        onProgress(0.05f, "Creating GIF\u2026", false)
         try {
             executeFfmpegAsync(args, (maxDurSec * 1000.0).toLong()) { pct ->
                 onProgress(pct, "Rendering GIF ${(pct * 100).toInt()}%", false)
             }
         } finally {
             tempCopy?.let { runCatching { it.delete() } }
+        }
+        if (!staged.exists() || staged.length() == 0L) {
+            throw IllegalStateException("Could not create animated GIF from ${input.displayName}.")
         }
 
         val outName = "${Formatters.baseNameWithoutExt(input.displayName)}.gif"
@@ -382,12 +392,12 @@ object MediaProcessor {
     ): Array<String> {
         val args = mutableListOf("-y", "-threads", ffmpegThreadCount(context).toString())
         if (config.advanced.trimStartMs > 0L) {
-            args += listOf("-ss", "%.2f".format(config.advanced.trimStartMs / 1000.0))
+            args += listOf("-ss", String.format(java.util.Locale.US, "%.2f", config.advanced.trimStartMs / 1000.0))
         }
         args += listOf("-i", inputArg)
         if (config.advanced.trimEndMs > config.advanced.trimStartMs) {
             val dur = (config.advanced.trimEndMs - config.advanced.trimStartMs) / 1000.0
-            args += listOf("-t", "%.2f".format(dur))
+            args += listOf("-t", String.format(java.util.Locale.US, "%.2f", dur))
         }
         if (config.advanced.stripMetadata) {
             args += listOf("-map_metadata", "-1")
@@ -443,10 +453,14 @@ object MediaProcessor {
                     SmartPreset.BALANCED -> 1080
                     else -> 0
                 }
+                val isPortrait = input.height > input.width && input.width > 0
                 if (config.outputFormat == OutputFormat.THREE_GP) {
                     args += listOf("-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2")
-                } else if (h > 0 && (input.height == 0 || h < input.height)) {
-                    args += listOf("-vf", "scale=-2:$h")
+                } else if (h > 0) {
+                    val shortEdge = if (isPortrait) input.width else input.height
+                    if (shortEdge == 0 || h < shortEdge) {
+                        args += listOf("-vf", if (isPortrait) "scale=$h:-2" else "scale=-2:$h")
+                    }
                 }
                 config.advanced.videoFps?.let { args += listOf("-r", it.toString()) }
 
@@ -470,8 +484,9 @@ object MediaProcessor {
                         OutputFormat.WEBM -> args += listOf("-c:a", "libopus", "-b:a", "${audioKbps}k")
                         OutputFormat.OGV -> args += listOf("-c:a", "libvorbis", "-b:a", "${audioKbps}k")
                         OutputFormat.WMV -> args += listOf("-c:a", "wmav2", "-b:a", "${audioKbps.coerceIn(64, 320)}k")
-                        OutputFormat.MPG -> args += listOf("-c:a", "mp2", "-b:a", "${audioKbps.coerceIn(64, 320)}k")
-                        OutputFormat.AVI, OutputFormat.FLV -> args += listOf("-c:a", "libmp3lame", "-b:a", "${audioKbps}k")
+                        OutputFormat.MPG -> args += listOf("-c:a", "mp2", "-ar", "48000", "-b:a", "${audioKbps.coerceIn(64, 320)}k")
+                        OutputFormat.FLV -> args += listOf("-c:a", "libmp3lame", "-ar", "44100", "-b:a", "${audioKbps}k")
+                        OutputFormat.AVI -> args += listOf("-c:a", "libmp3lame", "-b:a", "${audioKbps}k")
                         else -> args += listOf("-c:a", "aac", "-b:a", "${audioKbps}k")
                     }
                 }

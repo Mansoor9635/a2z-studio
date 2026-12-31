@@ -32,7 +32,7 @@ object SizeEstimator {
         val durationSec = ((first?.durationMs ?: 0L) / 1000.0).coerceAtLeast(1.0)
         val avail = freeStorageBytes(context)
 
-        val caps = CapabilityRegistry.inspect()
+        val caps = CapabilityRegistry.cachedOrNull()
         val engineBadge = when {
             config.toolId in setOf(ToolId.PDF_COMPRESS, ToolId.PDF_MERGE, ToolId.PDF_SPLIT, ToolId.PDF_ROTATE, ToolId.PDF_SECURITY) -> "PDFBox"
             config.toolId == ToolId.PDF_TO_IMAGES -> "PdfRenderer"
@@ -40,8 +40,8 @@ object SizeEstimator {
             config.toolId in setOf(ToolId.ARCHIVE_CREATE, ToolId.ARCHIVE_EXTRACT, ToolId.CHECKSUM_HASH, ToolId.TEXT_UTILITY) -> "Streaming"
             config.toolId in setOf(ToolId.IMAGE_COMPRESS, ToolId.IMAGE_CONVERT, ToolId.IMAGE_RESIZE, ToolId.IMAGE_TRANSFORM) -> "Native Codec"
             config.outputFormat.usesFfmpeg || config.toolId in setOf(ToolId.VIDEO_TO_GIF, ToolId.AUDIO_CONVERT, ToolId.AUDIO_COMPRESS, ToolId.AUDIO_TRIM) -> "FFmpeg LGPL"
-            config.outputFormat == OutputFormat.MP4_H264 && caps.hasHwH264 -> "HW Media3"
-            config.outputFormat == OutputFormat.MP4_HEVC && caps.hasHwHevc -> "HW Media3"
+            config.outputFormat == OutputFormat.MP4_H264 && caps?.hasHwH264 == true -> "HW Media3"
+            config.outputFormat == OutputFormat.MP4_HEVC && caps?.hasHwHevc == true -> "HW Media3"
             else -> "Media3"
         }
 
@@ -100,7 +100,12 @@ object SizeEstimator {
             }
 
             ToolId.IMAGES_TO_PDF -> Triple(
-                (totalBytes * 0.55).toLong().coerceAtLeast(16_384L),
+                (totalBytes * when (config.preset) {
+                    SmartPreset.SMALLEST -> 0.65
+                    SmartPreset.BALANCED -> 0.98
+                    SmartPreset.BEST_QUALITY -> 1.15
+                    SmartPreset.TARGET_SIZE -> 0.90
+                }).toLong().coerceAtLeast(16_384L),
                 "${files.size} page${if (files.size == 1) "" else "s"} · PDF",
                 max(2, files.size)
             )

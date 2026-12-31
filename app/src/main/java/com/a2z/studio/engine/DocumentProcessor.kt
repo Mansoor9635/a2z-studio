@@ -49,6 +49,7 @@ object DocumentProcessor {
         val staged = SafeFileStore.newTempFile(context, "pdfc", "pdf")
         onProgress(0.2f, "Opening PDF stream")
         loadPdf(context, Uri.parse(input.uriString), password).use { doc ->
+            if (doc.numberOfPages <= 0) throw CorruptFileException("${input.displayName} has no readable pages.")
             doc.setAllSecurityToBeRemoved(true)
             if (config.advanced.stripMetadata) {
                 doc.documentInformation = PDDocumentInformation()
@@ -104,6 +105,9 @@ object DocumentProcessor {
         config: TaskConfig,
         onProgress: (Float, String) -> Unit
     ): OutputItem = withContext(Dispatchers.IO) {
+        if (files.size < 2) {
+            throw IllegalStateException("Select at least 2 PDF files to combine.")
+        }
         val staged = SafeFileStore.newTempFile(context, "pdfm", "pdf")
         val merger = PDFMergerUtility()
         merger.destinationFileName = staged.absolutePath
@@ -284,7 +288,7 @@ object DocumentProcessor {
         val clean = raw.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
         val base = Formatters.baseNameWithoutExt(input.displayName)
 
-        if (config.outputFormat == OutputFormat.PDF || action == "To PDF") {
+        if (config.outputFormat == OutputFormat.PDF) {
             val staged = SafeFileStore.newTempFile(context, "txtpdf", "pdf")
             writeTextToPdf(clean, staged)
             val (saved, uri) = SafeFileStore.promoteToPersistentOutput(context, staged, "${base}.pdf", "application/pdf", FileCategory.DOCUMENT)
@@ -295,14 +299,16 @@ object DocumentProcessor {
         val resultText = when (outFmt) {
             OutputFormat.BASE64 -> android.util.Base64.encodeToString(clean.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
             OutputFormat.HTML -> {
+                val safeTitle = base.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 val escaped = clean.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>$base</title>" +
+                "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>$safeTitle</title>" +
                     "<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{white-space:pre-wrap;background:#f4f5f7;padding:1rem;border-radius:12px}</style>" +
-                    "</head><body><h1>$base</h1><pre>$escaped</pre></body></html>"
+                    "</head><body><h1>$safeTitle</h1><pre>$escaped</pre></body></html>"
             }
             OutputFormat.XML -> {
+                val safeName = base.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
                 val escaped = clean.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<document name=\"$base\">\n  <content>$escaped</content>\n</document>\n"
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<document name=\"$safeName\">\n  <content>$escaped</content>\n</document>\n"
             }
             OutputFormat.CSV -> clean.lines().filter { it.isNotBlank() }.mapIndexed { i, line ->
                 val esc = line.replace("\"", "\"\"")

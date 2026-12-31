@@ -19,6 +19,11 @@ import java.io.FileOutputStream
 object SafeFileStore {
     const val OUTPUT_FOLDER = "A2Z Studio"
 
+    data class SavedLocation(
+        val uri: Uri,
+        val folderLabel: String
+    )
+
     fun stagingDir(context: Context): File = File(context.cacheDir, "staging").apply { mkdirs() }
 
     fun outputsDir(context: Context): File = File(context.filesDir, "outputs").apply { mkdirs() }
@@ -66,49 +71,98 @@ object SafeFileStore {
         return target to shareUri
     }
 
-    /** Publishes a copy to shared Downloads/Pictures/Movies/Music via MediaStore (never overwrites). */
+    /**
+     * Resolves the correct MediaStore collection strictly from the OUTPUT MIME type
+     * (never the input tool category, so e.g. Photo -> PDF goes to Downloads, Video -> MP3 goes to Music).
+     */
+    fun folderLabelForMime(mimeType: String): String {
+        val mime = mimeType.lowercase()
+        return when {
+            mime.startsWith("image/") -> "Pictures/$OUTPUT_FOLDER"
+            mime.startsWith("video/") -> "Movies/$OUTPUT_FOLDER"
+            mime.startsWith("audio/") -> "Music/$OUTPUT_FOLDER"
+            else -> "Download/$OUTPUT_FOLDER"
+        }
+    }
+
+    /**
+     * Publishes a copy to shared Pictures/Movies/Music/Downloads via MediaStore (never overwrites).
+     * Automatically falls back to Downloads if a strict media table rejects an uncommon MIME subtype
+     * (e.g. image/x-tga, image/qoi, audio/x-caf, etc.).
+     */
     fun saveCopyToSharedStorage(
         context: Context,
         sourceFile: File,
         displayName: String,
         mimeType: String,
-        category: FileCategory
-    ): Uri? {
+        category: FileCategory? = null
+    ): Uri? = saveCopyWithLocation(context, sourceFile, displayName, mimeType)?.uri
+
+    fun saveCopyWithLocation(
+        context: Context,
+        sourceFile: File,
+        displayName: String,
+        mimeType: String
+    ): SavedLocation? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
-        val (collection, relativePath) = when (category) {
-            FileCategory.IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_PICTURES}/$OUTPUT_FOLDER"
-            FileCategory.VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MOVIES}/$OUTPUT_FOLDER"
-            FileCategory.AUDIO -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MUSIC}/$OUTPUT_FOLDER"
-            else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_DOWNLOADS}/$OUTPUT_FOLDER"
-        }
+        if (!sourceFile.exists() || sourceFile.length() <= 0L) return null
+        val normalizedMime = mimeType.trim().lowercase().ifBlank { "application/octet-stream" }
         val safeName = sanitizeFilename(displayName)
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
-            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
+
+        val primary = when {
+            normalizedMime.startsWith("image/") ->
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_PICTURES}/$OUTPUT_FOLDER"
+            normalizedMime.startsWith("video/") ->
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MOVIES}/$OUTPUT_FOLDER"
+            normalizedMime.startsWith("audio/") ->
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MUSIC}/$OUTPUT_FOLDER"
+            else ->
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_DOWNLOADS}/$OUTPUT_FOLDER"
         }
-        val resolver = context.contentResolver
-        val itemUri = resolver.insert(collection, values) ?: return null
-        return runCatching {
-            resolver.openOutputStream(itemUri)?.use { out ->
-                FileInputStream(sourceFile).use { inp ->
-                    val buf = ByteArray(128 * 1024)
-                    while (true) {
-                        val n = inp.read(buf)
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
-                    }
-                    out.flush()
-                }
+
+        val candidates = buildList {
+            add(primary to normalizedMime)
+            if (primary.first != MediaStore.Downloads.EXTERNAL_CONTENT_URI) {
+                add((MediaStore.Downloads.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_DOWNLOADS}/$OUTPUT_FOLDER") to normalizedMime)
             }
-            values.clear()
-            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            resolver.update(itemUri, values, null, null)
-            itemUri
-        }.onFailure {
-            runCatching { resolver.delete(itemUri, null, null) }
-        }.getOrNull()
+            add((MediaStore.Downloads.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_DOWNLOADS}/$OUTPUT_FOLDER") to "application/octet-stream")
+        }.distinct()
+
+        val resolver = context.contentResolver
+        for ((target, mimeToUse) in candidates) {
+            val (collection, relativePath) = target
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeToUse)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val itemUri = runCatching { resolver.insert(collection, values) }.getOrNull() ?: continue
+            val copied = runCatching {
+                val out = resolver.openOutputStream(itemUri) ?: error("Output stream unavailable")
+                out.use { dst ->
+                    FileInputStream(sourceFile).use { inp ->
+                        val buf = ByteArray(128 * 1024)
+                        while (true) {
+                            val n = inp.read(buf)
+                            if (n <= 0) break
+                            dst.write(buf, 0, n)
+                        }
+                        dst.flush()
+                    }
+                }
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                resolver.update(itemUri, values, null, null)
+                true
+            }.getOrDefault(false)
+            if (copied) {
+                return SavedLocation(itemUri, relativePath)
+            } else {
+                runCatching { resolver.delete(itemUri, null, null) }
+            }
+        }
+        return null
     }
 
     fun stagingSizeBytes(context: Context): Long =

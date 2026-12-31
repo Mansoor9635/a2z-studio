@@ -14,6 +14,9 @@ object CapabilityRegistry {
     @Volatile
     private var cached: CodecCapabilities? = null
 
+    /** Returns cached capabilities without triggering native FFmpeg library load on the main thread. */
+    fun cachedOrNull(): CodecCapabilities? = cached
+
     fun inspect(): CodecCapabilities {
         cached?.let { return it }
         val codecList = MediaCodecList(MediaCodecList.REGULAR_CODECS)

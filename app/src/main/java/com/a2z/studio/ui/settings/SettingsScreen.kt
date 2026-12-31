@@ -176,26 +176,9 @@ fun SettingsScreen(
                         HorizontalDivider(color = c.hairline)
                         ToggleRow(
                             title = "Show technical details",
-                            subtitle = "Hidden by default. Shows codecs, engines & diagnostics.",
+                            subtitle = "Codecs, engine names & speed controls",
                             checked = prefs.showTechnicalDetails,
                             onChecked = onShowTechnicalChange
-                        )
-                        HorizontalDivider(color = c.hairline)
-                        Text("Background speed", style = AdaptiveType.bodyStrong, color = c.ink)
-                        Text(
-                            if (prefs.showTechnicalDetails) {
-                                "Device: ${deviceStatus.availableRamMb} MB free RAM · ${deviceStatus.thermalStatusLabel}"
-                            } else {
-                                "Auto adjusts to keep your phone smooth and cool"
-                            },
-                            style = AdaptiveType.tabular,
-                            color = c.ink3
-                        )
-                        val speedCaps = listOf(0, 1, 2)
-                        GlidingSegmentedControl(
-                            labels = listOf("Auto", "1 job", "2 jobs"),
-                            selectedIndex = speedCaps.indexOf(prefs.maxParallelJobs).coerceAtLeast(0),
-                            onSelect = { idx -> onMaxParallelChange(speedCaps[idx]) }
                         )
                     }
                 }
@@ -249,6 +232,19 @@ fun SettingsScreen(
                                 CodecRow("HW VP9 encoder", caps?.hasHwVp9 == true)
                                 CodecRow("HW AAC encoder", caps?.hasHwAac == true)
                                 CodecRow(caps?.ffmpegSummary ?: "Checking media engine\u2026", caps?.ffmpegAvailable == true)
+                                HorizontalDivider(color = c.hairline, modifier = Modifier.padding(vertical = 4.dp))
+                                Text("Background parallel jobs", style = AdaptiveType.bodyStrong, color = c.ink)
+                                Text(
+                                    "${deviceStatus.availableRamMb} MB free RAM · ${deviceStatus.thermalStatusLabel}",
+                                    style = AdaptiveType.tabular,
+                                    color = c.ink3
+                                )
+                                val speedCaps = listOf(0, 1, 2)
+                                GlidingSegmentedControl(
+                                    labels = listOf("Auto", "1 job", "2 jobs"),
+                                    selectedIndex = speedCaps.indexOf(prefs.maxParallelJobs).coerceAtLeast(0),
+                                    onSelect = { idx -> onMaxParallelChange(speedCaps[idx]) }
+                                )
                             }
                         }
                     }

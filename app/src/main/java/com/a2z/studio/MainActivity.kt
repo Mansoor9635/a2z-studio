@@ -382,7 +382,8 @@ private fun A2ZRoot(
         val finishedNow = loadedJobs.filter {
             it.status == com.a2z.studio.model.JobStatus.COMPLETED ||
                 it.status == com.a2z.studio.model.JobStatus.OUTPUT_LARGER ||
-                it.status == com.a2z.studio.model.JobStatus.PARTIAL_FAILURE
+                it.status == com.a2z.studio.model.JobStatus.PARTIAL_FAILURE ||
+                it.status == com.a2z.studio.model.JobStatus.FAILED
         }
         val prev = knownFinishedIds.value
         val curIds = finishedNow.map { it.id }.toSet()
@@ -390,9 +391,14 @@ private fun A2ZRoot(
         if (prev != null && currentRoute != "task" && !currentRoute.startsWith("result/")) {
             val newlyDone = finishedNow.firstOrNull { it.id !in prev }
             if (newlyDone != null) {
+                val (msg, tone) = when (newlyDone.status) {
+                    com.a2z.studio.model.JobStatus.COMPLETED -> "Done: ${newlyDone.title}" to ToastTone.SUCCESS
+                    com.a2z.studio.model.JobStatus.FAILED -> "Couldn't finish ${newlyDone.title}" to ToastTone.ERROR
+                    else -> "Review ${newlyDone.title}" to ToastTone.WARN
+                }
                 toastController.show(
-                    text = "Finished ${newlyDone.title}",
-                    tone = if (newlyDone.status == com.a2z.studio.model.JobStatus.COMPLETED) ToastTone.SUCCESS else ToastTone.WARN,
+                    text = msg,
+                    tone = tone,
                     actionLabel = "View",
                     onAction = { navController.navigate("result/${newlyDone.id}") { launchSingleTop = true } }
                 )
@@ -517,11 +523,20 @@ private fun A2ZRoot(
                             }
                         },
                         onOpenSettings = { navController.navigate("settings") { launchSingleTop = true } },
-                        onSetPinnedSlot = { slot, tool -> scope.launch { container.prefs.setPinnedSlot(slot, tool) } },
+                        onSetPinnedSlot = { slot, tool ->
+                            scope.launch { container.prefs.setPinnedSlot(slot, tool) }
+                            toastController.show("Shortcut updated", ToastTone.SUCCESS)
+                        },
                         onSwapPinnedSlots = { a, b -> scope.launch { container.prefs.swapPinnedSlots(a, b) } },
-                        onResetPinnedTools = { scope.launch { container.prefs.resetPinnedTools() } },
+                        onResetPinnedTools = {
+                            scope.launch { container.prefs.resetPinnedTools() }
+                            toastController.show("Shortcuts reset", ToastTone.INFO)
+                        },
                         onRecordSearch = { q -> scope.launch { container.prefs.recordSearch(q) } },
-                        onClearRecentSearches = { scope.launch { container.prefs.clearRecentSearches() } }
+                        onClearRecentSearches = {
+                            scope.launch { container.prefs.clearRecentSearches() }
+                            toastController.show("Recent searches cleared", ToastTone.INFO)
+                        }
                     )
                     FrostedGlassDock(
                         activeRoute = DockTab.HOME.route,
@@ -556,8 +571,15 @@ private fun A2ZRoot(
                             currentTaskJobId = null
                             navController.navigate("task") { launchSingleTop = true }
                         },
-                        onDeletePreset = { id -> scope.launch { container.jobs.deletePreset(id) } },
-                        onTogglePin = { tool -> scope.launch { container.prefs.togglePin(tool) } }
+                        onDeletePreset = { id ->
+                            scope.launch { container.jobs.deletePreset(id) }
+                            toastController.show("Preset removed", ToastTone.INFO)
+                        },
+                        onTogglePin = { tool ->
+                            val wasPinned = tool in prefs.pinnedTools
+                            scope.launch { container.prefs.togglePin(tool) }
+                            toastController.show(if (wasPinned) "Removed from Home" else "Pinned to Home", ToastTone.SUCCESS)
+                        }
                     )
                     FrostedGlassDock(
                         activeRoute = DockTab.TOOLS.route,
@@ -644,11 +666,20 @@ private fun A2ZRoot(
                     QueueScreen(
                         jobs = jobs,
                         deviceStatus = deviceStatus,
-                        onCancel = { id -> container.jobs.cancel(id) },
-                        onRetry = { id -> container.jobs.retry(id) },
+                        onCancel = { id ->
+                            container.jobs.cancel(id)
+                            toastController.show("Job cancelled", ToastTone.INFO)
+                        },
+                        onRetry = { id ->
+                            container.jobs.retry(id)
+                            toastController.show("Retrying job\u2026", ToastTone.INFO)
+                        },
                         onOpenResult = { id -> navController.navigate("result/$id") { launchSingleTop = true } },
                         onPickFiles = { openDocsLauncher.launch(arrayOf("*/*")) },
-                        onClearCompleted = { scope.launch { container.jobs.clearFinished() } }
+                        onClearCompleted = {
+                            scope.launch { container.jobs.clearFinished() }
+                            toastController.show("Activity cleared", ToastTone.INFO)
+                        }
                     )
                     FrostedGlassDock(
                         activeRoute = DockTab.QUEUE.route,
@@ -703,8 +734,14 @@ private fun A2ZRoot(
                             container.jobs.retry(id)
                             onSelectTab(DockTab.QUEUE)
                         },
-                        onDeleteJob = { id -> scope.launch { container.jobs.deleteHistory(id) } },
-                        onClearAll = { scope.launch { container.jobs.clearFinished() } },
+                        onDeleteJob = { id ->
+                            scope.launch { container.jobs.deleteHistory(id) }
+                            toastController.show("Removed from history", ToastTone.INFO)
+                        },
+                        onClearAll = {
+                            scope.launch { container.jobs.clearFinished() }
+                            toastController.show("History cleared", ToastTone.INFO)
+                        },
                         onPickFiles = { openDocsLauncher.launch(arrayOf("*/*")) }
                     )
                     FrostedGlassDock(
@@ -740,13 +777,13 @@ private fun A2ZRoot(
             }
         }
 
-        // Floating flagship toast notification capsule positioned cleanly per screen chrome
+        // Floating flagship toast notification capsule positioned cleanly above chrome
         AdaptiveToastHost(
             controller = toastController,
             bottomOffset = when {
-                currentRoute in dockRoutes -> 104.dp
+                currentRoute in dockRoutes -> 112.dp
                 currentRoute == "settings" -> 24.dp
-                else -> 94.dp
+                else -> 108.dp
             },
             modifier = Modifier.align(Alignment.BottomCenter)
         )

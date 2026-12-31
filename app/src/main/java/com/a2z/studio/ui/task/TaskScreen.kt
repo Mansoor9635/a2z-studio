@@ -215,7 +215,6 @@ fun TaskScreen(
         } else null
     }
 
-    var applyToAllBatch by remember { mutableStateOf(true) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
 
@@ -485,14 +484,6 @@ fun TaskScreen(
                                         }
                                     } else {
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("Apply settings to all ${files.size} files", style = AdaptiveType.labelStrong, color = c.ink2)
-                                            AdaptiveSwitch(checked = applyToAllBatch, onCheckedChange = { applyToAllBatch = it }, contentDesc = "Apply settings to all files")
-                                        }
-                                        Row(
                                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
@@ -575,19 +566,21 @@ fun TaskScreen(
                                         Spacer(Modifier.height(6.dp))
                                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text(Formatters.bytes(estimate.estimatedBytes), style = AdaptiveType.metric, color = c.ink)
-                                            val isSmaller = estimate.deltaPercent <= 0
-                                            Box(
-                                                modifier = Modifier
-                                                    .padding(bottom = 2.dp)
-                                                    .clip(RoundedCornerShape(AdaptiveRadius.pill))
-                                                    .background(if (isSmaller) c.okBg else c.warnBg)
-                                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                                            ) {
-                                                Text(
-                                                    text = if (estimate.deltaPercent < 0) "\u2212${kotlin.math.abs(estimate.deltaPercent)}%" else "+${estimate.deltaPercent}%",
-                                                    style = AdaptiveType.tabular.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = if (isSmaller) c.ok else c.warn
-                                                )
+                                            if (kotlin.math.abs(estimate.deltaPercent) <= 999) {
+                                                val isSmaller = estimate.deltaPercent <= 0
+                                                Box(
+                                                    modifier = Modifier
+                                                        .padding(bottom = 2.dp)
+                                                        .clip(RoundedCornerShape(AdaptiveRadius.pill))
+                                                        .background(if (isSmaller) c.okBg else c.warnBg)
+                                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                ) {
+                                                    Text(
+                                                        text = if (estimate.deltaPercent < 0) "\u2212${kotlin.math.abs(estimate.deltaPercent)}%" else "+${estimate.deltaPercent}%",
+                                                        style = AdaptiveType.tabular.copy(fontWeight = FontWeight.SemiBold),
+                                                        color = if (isSmaller) c.ok else c.warn
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -599,10 +592,6 @@ fun TaskScreen(
                                             }
                                             Spacer(Modifier.height(4.dp))
                                             Text(estimate.summary, style = AdaptiveType.tabular, color = c.ink3)
-                                        } else {
-                                            Text("On-device", style = AdaptiveType.labelStrong, color = c.ink2)
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(selectedFormat.simpleLabel, style = AdaptiveType.tabular, color = c.ink3)
                                         }
                                     }
                                 }
@@ -616,7 +605,7 @@ fun TaskScreen(
                         ToolId.VIDEO_TRIM, ToolId.VIDEO_TO_GIF, ToolId.VIDEO_FRAME_GRAB,
                         ToolId.AUDIO_TRIM,
                         ToolId.PDF_COMPRESS, ToolId.PDF_SPLIT, ToolId.PDF_ROTATE, ToolId.PDF_TO_IMAGES,
-                        ToolId.PDF_SECURITY, ToolId.TEXT_UTILITY, ToolId.ARCHIVE_EXTRACT, ToolId.CHECKSUM_HASH
+                        ToolId.PDF_SECURITY, ToolId.TEXT_UTILITY, ToolId.CHECKSUM_HASH
                     )
                     if (hasDedicatedPanel) {
                         item {
@@ -1358,9 +1347,9 @@ private fun DedicatedOperationControls(
             }
         }
         ToolId.TEXT_UTILITY -> {
-            Text("What to do with text", style = AdaptiveType.bodyStrong, color = c.ink)
+            Text("Text style", style = AdaptiveType.bodyStrong, color = c.ink)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Format", "Minify", "Clean UTF-8", "To PDF").forEach { act ->
+                listOf("Format", "Minify", "Clean UTF-8").forEach { act ->
                     OptionChip(act, advanced.textAction == act) { onChange(advanced.copy(textAction = act)) }
                 }
             }

@@ -264,15 +264,15 @@ object FileInspector {
     }
 
     private fun categorize(mime: String, ext: String): FileCategory = when {
-        mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "jpe", "png", "webp", "heic", "heif", "bmp", "dib", "gif", "avif", "tiff", "tif", "ico", "tga", "ppm", "pgm", "pbm", "dng", "raw", "cr2", "nef", "arw", "jp2", "j2k", "qoi", "pcx") ->
+        mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "jpe", "png", "webp", "heic", "heif", "bmp", "dib", "gif", "avif", "tiff", "tif", "ico", "tga", "ppm", "pgm", "pbm", "dng", "raw", "cr2", "nef", "arw", "jp2", "j2k", "qoi", "pcx", "sgi", "hdr") ->
             FileCategory.IMAGE
-        mime.startsWith("video/") || ext in setOf("mp4", "mov", "mkv", "webm", "avi", "flv", "3gp", "m4v") ->
+        mime.startsWith("video/") || ext in setOf("mp4", "mov", "mkv", "webm", "avi", "flv", "3gp", "m4v", "wmv", "mpg", "mpeg", "ts", "ogv") ->
             FileCategory.VIDEO
-        mime.startsWith("audio/") || ext in setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma") ->
+        mime.startsWith("audio/") || ext in setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma", "alac", "aiff", "ac3", "eac3", "mp2", "wv", "tta", "au", "caf", "amr", "spx", "w64") ->
             FileCategory.AUDIO
-        ext in setOf("zip", "tar", "gz", "tgz", "bz2", "xz", "7z") ->
+        ext in setOf("zip", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "7z", "tar.gz", "tar.bz2", "tar.xz", "jar", "cpio", "ar") ->
             FileCategory.ARCHIVE
-        mime == "application/pdf" || mime.startsWith("text/") || ext in setOf("pdf", "txt", "json", "csv", "md", "xml") ->
+        mime == "application/pdf" || mime.startsWith("text/") || ext in setOf("pdf", "txt", "json", "csv", "tsv", "md", "xml", "html", "htm", "log") ->
             FileCategory.DOCUMENT
         else -> FileCategory.ARCHIVE
     }
@@ -287,26 +287,58 @@ object FileInspector {
         "tiff", "tif" -> "image/tiff"
         "ico" -> "image/x-icon"
         "tga" -> "image/x-tga"
-        "ppm", "pgm", "pbm" -> "image/x-portable-pixmap"
+        "ppm" -> "image/x-portable-pixmap"
+        "pgm" -> "image/x-portable-graymap"
+        "pbm" -> "image/x-portable-bitmap"
         "qoi" -> "image/qoi"
+        "pcx" -> "image/x-pcx"
+        "sgi" -> "image/sgi"
+        "hdr" -> "image/vnd.radiance"
         "jp2", "j2k" -> "image/jp2"
         "gif" -> "image/gif"
         "mp4", "m4v" -> "video/mp4"
         "mov" -> "video/quicktime"
         "mkv" -> "video/x-matroska"
         "webm" -> "video/webm"
-        "mp3" -> "audio/mpeg"
-        "m4a", "aac" -> "audio/mp4"
+        "avi" -> "video/x-msvideo"
+        "flv" -> "video/x-flv"
+        "3gp" -> "video/3gpp"
+        "wmv" -> "video/x-ms-wmv"
+        "mpg", "mpeg" -> "video/mpeg"
+        "ts" -> "video/mp2t"
+        "ogv" -> "video/ogg"
+        "mp3", "mp2" -> "audio/mpeg"
+        "m4a", "alac" -> "audio/mp4"
+        "aac" -> "audio/aac"
         "flac" -> "audio/flac"
-        "ogg", "opus" -> "audio/ogg"
-        "wav" -> "audio/wav"
+        "ogg", "opus", "spx" -> "audio/ogg"
+        "wav", "w64" -> "audio/wav"
+        "aiff" -> "audio/aiff"
+        "ac3" -> "audio/ac3"
+        "eac3" -> "audio/eac3"
+        "wma" -> "audio/x-ms-wma"
+        "wv" -> "audio/x-wavpack"
+        "tta" -> "audio/x-tta"
+        "au" -> "audio/basic"
+        "caf" -> "audio/x-caf"
+        "amr" -> "audio/amr"
         "pdf" -> "application/pdf"
         "json" -> "application/json"
-        "txt", "md", "csv" -> "text/plain"
+        "csv" -> "text/csv"
+        "tsv" -> "text/tab-separated-values"
+        "xml" -> "application/xml"
+        "html", "htm" -> "text/html"
+        "md" -> "text/markdown"
+        "txt", "log" -> "text/plain"
         "zip" -> "application/zip"
+        "jar" -> "application/java-archive"
         "7z" -> "application/x-7z-compressed"
-        "gz", "tgz" -> "application/gzip"
-        "xz" -> "application/x-xz"
+        "tar" -> "application/x-tar"
+        "gz", "tgz", "tar.gz" -> "application/gzip"
+        "bz2", "tbz2", "tar.bz2" -> "application/x-bzip2"
+        "xz", "txz", "tar.xz" -> "application/x-xz"
+        "cpio" -> "application/x-cpio"
+        "ar" -> "application/x-archive"
         else -> "application/octet-stream"
     }
 }

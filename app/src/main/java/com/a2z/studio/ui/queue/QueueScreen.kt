@@ -114,7 +114,7 @@ fun QueueScreen(
             }
         }
 
-        if (deviceStatus.isThermallyThrottled || deviceStatus.isLowRamDevice) {
+        if (running.isNotEmpty() && (deviceStatus.isThermallyThrottled || deviceStatus.isLowRamDevice)) {
             item {
                 StateCallout(
                     tone = if (deviceStatus.isThermallyThrottled) CalloutTone.WARN else CalloutTone.NEUTRAL,
@@ -123,7 +123,7 @@ fun QueueScreen(
                     message = if (showTech) {
                         "Parallel encodes limited to 1 job (${deviceStatus.availableRamMb} MB free RAM · ${deviceStatus.thermalStatusLabel})."
                     } else {
-                        "Processing one file at a time to keep your phone responsive and cool."
+                        "Processing one file at a time to keep your phone smooth and cool."
                     }
                 )
             }
